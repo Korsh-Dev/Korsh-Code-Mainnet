@@ -128,6 +128,60 @@ unsigned int static DarkGravityWave(const CBlockIndex* pindexLast, const Consens
     return bnNew.GetCompact();
 }
 
+unsigned int DarkGravityWaveMultiAlgo(const CBlockIndex* pindexLast, int algo, const Consensus::Params& params, int64_t nTargetSpacing) {
+    const arith_uint256 bnPowLimit = UintToArith256(params.powLimit);
+    const unsigned int nPastBlocks = 20;
+
+    if (!pindexLast || algo < 0 || algo >= NUM_ALGOS) {
+        return bnPowLimit.GetCompact();
+    }
+
+    const CBlockIndex* pindex = pindexLast;
+    const CBlockIndex* pindexNewest = nullptr;
+    const CBlockIndex* pindexOldest = nullptr;
+    arith_uint256 bnPastTargetAvg;
+    unsigned int nCountBlocks = 0;
+
+    while (pindex && pindex->nHeight >= params.nMultiAlgoForkHeight && nCountBlocks < nPastBlocks) {
+        if (GetAlgo(pindex->nVersion) == algo) {
+            nCountBlocks++;
+            arith_uint256 bnTarget = arith_uint256().SetCompact(pindex->nBits);
+            if (nCountBlocks == 1) {
+                bnPastTargetAvg = bnTarget;
+                pindexNewest = pindex;
+            } else {
+                bnPastTargetAvg = (bnPastTargetAvg * nCountBlocks + bnTarget) / (nCountBlocks + 1);
+            }
+            pindexOldest = pindex;
+        }
+        pindex = pindex->pprev;
+    }
+
+    if (nCountBlocks < nPastBlocks || !pindexNewest || !pindexOldest) {
+        return bnPowLimit.GetCompact();
+    }
+
+    arith_uint256 bnNew(bnPastTargetAvg);
+    int64_t nActualTimespan = pindexNewest->GetBlockTime() - pindexOldest->GetBlockTime();
+    int64_t nTargetTimespan = static_cast<int64_t>(nPastBlocks) * (nTargetSpacing * NUM_ALGOS);
+
+    if (nActualTimespan < nTargetTimespan / 3) {
+        nActualTimespan = nTargetTimespan / 3;
+    }
+    if (nActualTimespan > nTargetTimespan * 3) {
+        nActualTimespan = nTargetTimespan * 3;
+    }
+
+    bnNew *= nActualTimespan;
+    bnNew /= nTargetTimespan;
+
+    if (bnNew > bnPowLimit) {
+        bnNew = bnPowLimit;
+    }
+
+    return bnNew.GetCompact();
+}
+
 unsigned int GetNextWorkRequiredBTC(const CBlockIndex* pindexLast, const CBlockHeader *pblock, const Consensus::Params& params)
 {
     assert(pindexLast != nullptr);
@@ -177,6 +231,21 @@ unsigned int GetNextWorkRequired(const CBlockIndex* pindexLast, const CBlockHead
     // this is only active on devnets
     if (pindexLast->nHeight < params.nMinimumDifficultyBlocks) {
         return bnPowLimit.GetCompact();
+    }
+
+    // Multi-Algo PoW (per-algorithm DarkGravityWave)
+    if (nNextHeight >= params.nMultiAlgoForkHeight) {
+        if (params.fPowNoRetargeting) {
+            return bnPowLimit.GetCompact();
+        }
+        const int algo = GetAlgo(pblock->nVersion);
+        if (algo >= NUM_ALGOS) {
+            return bnPowLimit.GetCompact();
+        }
+        if (params.fPowAllowMinDifficultyBlocks && pblock->GetBlockTime() > pindexLast->GetBlockTime() + 2 * 60 * 60) {
+            return bnPowLimit.GetCompact();
+        }
+        return DarkGravityWaveMultiAlgo(pindexLast, algo, params, nTargetSpacing);
     }
 
     // Korsh v0.0.5 hard fork: retargets at each 20-block boundary from nKSHv005ForkHeight.

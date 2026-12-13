@@ -242,4 +242,64 @@ BOOST_AUTO_TEST_CASE(ChainParams_DEVNET_sanity)
     gArgs.ForceRemoveArg("devnet");
 }
 
+BOOST_AUTO_TEST_CASE(multialgo_version_and_hash)
+{
+    int32_t ver = 0x20001000; // VERSIONBITS_TOP_BITS | bit 12 (DEPLOYMENT_V24)
+    BOOST_CHECK_EQUAL(GetAlgo(ver), ALGO_YESPOWER);
+
+    SetAlgo(ver, ALGO_SHA256D);
+    BOOST_CHECK_EQUAL(GetAlgo(ver), ALGO_SHA256D);
+    BOOST_CHECK_EQUAL(ver, 0x20001200); // Preserves VERSIONBITS_TOP_BITS and bit 12
+
+    SetAlgo(ver, ALGO_X11);
+    BOOST_CHECK_EQUAL(GetAlgo(ver), ALGO_X11);
+    BOOST_CHECK_EQUAL(ver, 0x20001400);
+
+    SetAlgo(ver, ALGO_YESPOWER);
+    BOOST_CHECK_EQUAL(GetAlgo(ver), ALGO_YESPOWER);
+    BOOST_CHECK_EQUAL(ver, 0x20001000);
+
+    CBlockHeader hdr;
+    hdr.nVersion = ver;
+    hdr.nTime = 1700000000;
+    hdr.nBits = 0x1e0ffff0;
+    hdr.nNonce = 42;
+    uint256 hYes = hdr.GetPoWHash(ALGO_YESPOWER);
+    uint256 hSha = hdr.GetPoWHash(ALGO_SHA256D);
+    uint256 hX11 = hdr.GetPoWHash(ALGO_X11);
+    BOOST_CHECK_EQUAL(hYes, hdr.GetHash());
+    BOOST_CHECK(hSha != hYes);
+    BOOST_CHECK(hX11 != hYes);
+    BOOST_CHECK(hSha != hX11);
+}
+
+BOOST_AUTO_TEST_CASE(multialgo_dgw_independent_difficulty)
+{
+    const auto chainParams = CreateChainParams(*m_node.args, CBaseChainParams::TESTNET);
+    const auto& params = chainParams->GetConsensus();
+    BOOST_CHECK_EQUAL(params.nMultiAlgoForkHeight, 1);
+
+    // Build 40 alternating blocks (20 YESPOWER + 20 SHA256D)
+    std::vector<CBlockIndex> blocks(41);
+    for (int i = 0; i <= 40; ++i) {
+        blocks[i].nHeight = i;
+        blocks[i].pprev = (i == 0) ? nullptr : &blocks[i - 1];
+        blocks[i].nTime = 1700000000 + i * 60;
+        blocks[i].nVersion = 0x20000000;
+        if (i >= 1) {
+            SetAlgo(blocks[i].nVersion, (i % 2 == 1) ? ALGO_YESPOWER : ALGO_SHA256D);
+        }
+        // Give YESPOWER a tighter target (higher difficulty) and SHA256D powLimit
+        blocks[i].nBits = (i % 2 == 1) ? 0x1e0ffff0 : UintToArith256(params.powLimit).GetCompact();
+    }
+
+    CBlockHeader nextSha;
+    nextSha.nVersion = 0x20000000;
+    SetAlgo(nextSha.nVersion, ALGO_SHA256D);
+    nextSha.nTime = blocks[40].nTime + 60;
+
+    unsigned int nBitsSha = GetNextWorkRequired(&blocks[40], &nextSha, params);
+    BOOST_CHECK(nBitsSha != 0x1e0ffff0); // Must NOT inherit YESPOWER difficulty
+}
+
 BOOST_AUTO_TEST_SUITE_END()

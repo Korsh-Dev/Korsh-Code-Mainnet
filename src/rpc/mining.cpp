@@ -132,7 +132,8 @@ static bool GenerateBlock(ChainstateManager& chainman, CBlock& block, uint64_t& 
 
     const CChainParams& chainparams(Params());
 
-    while (max_tries > 0 && block.nNonce < std::numeric_limits<uint32_t>::max() && !CheckProofOfWork(block.GetHash(), block.nBits, chainparams.GetConsensus()) && !ShutdownRequested()) {
+    const int algo = GetAlgo(block.nVersion);
+    while (max_tries > 0 && block.nNonce < std::numeric_limits<uint32_t>::max() && !CheckProofOfWork(block.GetPoWHash(algo), block.nBits, chainparams.GetConsensus()) && !ShutdownRequested()) {
         ++block.nNonce;
         --max_tries;
     }
@@ -153,13 +154,13 @@ static bool GenerateBlock(ChainstateManager& chainman, CBlock& block, uint64_t& 
 }
 
 static UniValue generateBlocks(ChainstateManager& chainman, const NodeContext& node, const CTxMemPool& mempool, const CScript& coinbase_script,
-                               int nGenerate, uint64_t nMaxTries)
+                               int nGenerate, uint64_t nMaxTries, int nAlgo = ALGO_YESPOWER)
 {
     EnsureLLMQContext(node);
 
     UniValue blockHashes(UniValue::VARR);
     while (nGenerate > 0 && !ShutdownRequested()) {
-        std::unique_ptr<CBlockTemplate> pblocktemplate(BlockAssembler(chainman.ActiveChainstate(), node, &mempool, Params()).CreateNewBlock(coinbase_script));
+        std::unique_ptr<CBlockTemplate> pblocktemplate(BlockAssembler(chainman.ActiveChainstate(), node, &mempool, Params()).CreateNewBlock(coinbase_script, nAlgo));
         if (!pblocktemplate.get())
             throw JSONRPCError(RPC_INTERNAL_ERROR, "Couldn't create new block");
         CBlock *pblock = &pblocktemplate->block;
@@ -233,6 +234,13 @@ static RPCHelpMan generatetodescriptor()
 {
     const int num_blocks{request.params[0].getInt<int>()};
     const uint64_t max_tries{request.params[2].isNull() ? DEFAULT_MAX_TRIES : request.params[2].getInt<int>()};
+    int nAlgo = ALGO_YESPOWER;
+    if (!request.params[3].isNull()) {
+        nAlgo = ParseAlgoName(request.params[3].get_str());
+        if (nAlgo < 0 || nAlgo >= NUM_ALGOS) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid PoW algorithm (expected yespower, sha256d, or x11)");
+        }
+    }
 
     CScript coinbase_script;
     std::string error;
@@ -244,7 +252,7 @@ static RPCHelpMan generatetodescriptor()
     const CTxMemPool& mempool = EnsureMemPool(node);
     ChainstateManager& chainman = EnsureChainman(node);
 
-    return generateBlocks(chainman, node, mempool, coinbase_script, num_blocks, max_tries);
+    return generateBlocks(chainman, node, mempool, coinbase_script, num_blocks, max_tries, nAlgo);
 },
     };
 }
@@ -257,6 +265,7 @@ static RPCHelpMan generatetoaddress()
              {"nblocks", RPCArg::Type::NUM, RPCArg::Optional::NO, "How many blocks are generated."},
              {"address", RPCArg::Type::STR, RPCArg::Optional::NO, "The address to send the newly generated coins to."},
              {"maxtries", RPCArg::Type::NUM, RPCArg::Default{DEFAULT_MAX_TRIES}, "How many iterations to try."},
+             {"algo", RPCArg::Type::STR, RPCArg::Default{"yespower"}, "PoW algorithm to use (yespower, sha256d, or x11)."},
          },
          RPCResult{
              RPCResult::Type::ARR, "", "hashes of blocks generated",
@@ -273,6 +282,13 @@ static RPCHelpMan generatetoaddress()
 {
     const int num_blocks{request.params[0].getInt<int>()};
     const uint64_t max_tries{request.params[2].isNull() ? DEFAULT_MAX_TRIES : request.params[2].getInt<int>()};
+    int nAlgo = ALGO_YESPOWER;
+    if (!request.params[3].isNull()) {
+        nAlgo = ParseAlgoName(request.params[3].get_str());
+        if (nAlgo < 0 || nAlgo >= NUM_ALGOS) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid PoW algorithm (expected yespower, sha256d, or x11)");
+        }
+    }
 
     CTxDestination destination = DecodeDestination(request.params[1].get_str());
     if (!IsValidDestination(destination)) {
@@ -285,7 +301,7 @@ static RPCHelpMan generatetoaddress()
 
     CScript coinbase_script = GetScriptForDestination(destination);
 
-    return generateBlocks(chainman, node, mempool, coinbase_script, num_blocks, max_tries);
+    return generateBlocks(chainman, node, mempool, coinbase_script, num_blocks, max_tries, nAlgo);
 },
     };
 }
@@ -661,12 +677,22 @@ static RPCHelpMan getblocktemplate()
 
     std::string strMode = "template";
     UniValue lpval = NullUniValue;
+    int nAlgo = ALGO_YESPOWER;
     std::set<std::string> setClientRules;
     CChainState& active_chainstate = chainman.ActiveChainstate();
     CChain& active_chain = active_chainstate.m_chain;
     if (!request.params[0].isNull())
     {
         const UniValue& oparam = request.params[0].get_obj();
+        const UniValue& algoval = oparam.find_value("algo");
+        if (algoval.isStr()) {
+            nAlgo = ParseAlgoName(algoval.get_str());
+            if (nAlgo < 0 || nAlgo >= NUM_ALGOS) {
+                throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid PoW algorithm (expected yespower, sha256d, or x11)");
+            }
+        } else if (!algoval.isNull()) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid algo");
+        }
         const UniValue& modeval = oparam.find_value("mode");
         if (modeval.isStr())
             strMode = modeval.get_str();
@@ -794,8 +820,9 @@ static RPCHelpMan getblocktemplate()
     // Update block
     static CBlockIndex* pindexPrev;
     static int64_t nStart;
+    static int nAlgoLast = -1;
     static std::unique_ptr<CBlockTemplate> pblocktemplate;
-    if (pindexPrev != active_chain.Tip() ||
+    if (pindexPrev != active_chain.Tip() || nAlgo != nAlgoLast ||
         (mempool.GetTransactionsUpdated() != nTransactionsUpdatedLast && GetTime() - nStart > 5))
     {
         // Clear pindexPrev so future calls make a new block, despite any failures from here on
@@ -809,12 +836,13 @@ static RPCHelpMan getblocktemplate()
         // Create new block
         CScript scriptDummy = CScript() << OP_TRUE;
         EnsureLLMQContext(node);
-        pblocktemplate = BlockAssembler(active_chainstate, node, &mempool, Params()).CreateNewBlock(scriptDummy);
+        pblocktemplate = BlockAssembler(active_chainstate, node, &mempool, Params()).CreateNewBlock(scriptDummy, nAlgo);
         if (!pblocktemplate)
             throw JSONRPCError(RPC_OUT_OF_MEMORY, "Out of memory");
 
         // Need to update only after we know CreateNewBlock succeeded
         pindexPrev = pindexPrevNew;
+        nAlgoLast = nAlgo;
     }
     CHECK_NONFATAL(pindexPrev);
     CBlock* pblock = &pblocktemplate->block; // pointer for convenience

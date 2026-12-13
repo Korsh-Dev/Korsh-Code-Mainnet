@@ -217,6 +217,7 @@ public:
         consensus.nKSHv040SuperblockCycle = 10800;
         consensus.WithdrawalsHeight = 999999999;
         consensus.nKSHv005ForkHeight = 999999999; // v0.0.5 retarget/sporks intentionally DISABLED on mainnet (never activates)
+        consensus.nMultiAlgoForkHeight = 999999999; // Multi-Algo PoW disabled on mainnet
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = uint256S("00ffffffff000000000000000000000000000000000000000000000000000000");
         consensus.nPowTargetTimespan = 60 * 60;
@@ -393,6 +394,7 @@ public:
         consensus.nKSHv040SuperblockCycle = 10800;
         consensus.WithdrawalsHeight = 999999999;
         consensus.nKSHv005ForkHeight = 1;
+        consensus.nMultiAlgoForkHeight = 1; // Multi-Algo PoW (X11 + SHA-256d) enabled on testnet
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = uint256S("00ffffffff000000000000000000000000000000000000000000000000000000");
         consensus.nPowTargetTimespan = 60 * 60;
@@ -431,7 +433,14 @@ public:
         m_assumed_blockchain_size = 0;
         m_assumed_chain_state_size = 1;
 
-        genesis = CreateGenesisBlock(1771811560, 6047, 0x1e3fffff, 1, 50 * COIN);
+        genesis = CreateGenesisBlock(1771811560, 0, 0x1f00ffff, 1, 50 * COIN);
+        {
+            arith_uint256 bnTarget;
+            bnTarget.SetCompact(genesis.nBits);
+            while (UintToArith256(genesis.GetHash()) > bnTarget) {
+                ++genesis.nNonce;
+            }
+        }
         consensus.hashGenesisBlock = genesis.GetHash();
         consensus.BIP34Hash = consensus.hashGenesisBlock;
         // Testnet genesis hash assertion removed - testnet is non-production
@@ -556,6 +565,7 @@ public:
         consensus.nKSHv040SuperblockCycle = 12;
         consensus.WithdrawalsHeight = 2;   // withdrawals activated immediately on devnet
         consensus.nKSHv005ForkHeight = 1;
+        consensus.nMultiAlgoForkHeight = 999999999; // Multi-Algo PoW disabled by default on devnet
         consensus.MinBIP9WarningHeight = 2 + 60; // withdrawals activation height + miner confirmation window
         consensus.powLimit = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"); // ~uint256(0) >> 1
         consensus.nPowTargetTimespan = 60 * 60; // Korsh: 1 hour (match mainnet)
@@ -802,6 +812,7 @@ public:
         consensus.nKSHv040SuperblockCycle = 10;
         consensus.WithdrawalsHeight = 600;
         consensus.nKSHv005ForkHeight = 1;
+        consensus.nMultiAlgoForkHeight = 1; // Multi-Algo PoW (X11 + SHA-256d) enabled on regtest
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"); // ~uint256(0) >> 1
         consensus.nPowTargetTimespan = 60 * 60; // Korsh: 1 hour (match mainnet)

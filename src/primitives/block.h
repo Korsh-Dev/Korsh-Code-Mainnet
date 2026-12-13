@@ -12,7 +12,47 @@
 #include <serialize.h>
 #include <uint256.h>
 #include <cstddef>
+#include <string>
 #include <type_traits>
+
+enum PoWAlgo : int32_t {
+    ALGO_YESPOWER = 0,
+    ALGO_SHA256D = 1,
+    ALGO_X11 = 2,
+    NUM_ALGOS = 3
+};
+
+// Bits 9-11 (0x0E00): above low BIP9 bits, below DEPLOYMENT_V24 (bit 12) and VERSIONBITS_TOP_MASK (0xE0000000)
+static constexpr int32_t VERSION_ALGO_SHIFT = 9;
+static constexpr int32_t VERSION_ALGO_MASK = 0x0E00;
+
+inline int GetAlgo(int32_t nVersion)
+{
+    return (nVersion & VERSION_ALGO_MASK) >> VERSION_ALGO_SHIFT;
+}
+
+inline void SetAlgo(int32_t& nVersion, int algo)
+{
+    nVersion = (nVersion & ~VERSION_ALGO_MASK) | ((algo << VERSION_ALGO_SHIFT) & VERSION_ALGO_MASK);
+}
+
+inline std::string GetAlgoName(int algo)
+{
+    switch (algo) {
+    case ALGO_YESPOWER: return "yespower";
+    case ALGO_SHA256D: return "sha256d";
+    case ALGO_X11: return "x11";
+    default: return "unknown";
+    }
+}
+
+inline int ParseAlgoName(const std::string& name)
+{
+    if (name == "yespower" || name == "YESPOWER") return ALGO_YESPOWER;
+    if (name == "sha256d" || name == "SHA256D" || name == "sha256" || name == "SHA256") return ALGO_SHA256D;
+    if (name == "x11" || name == "X11") return ALGO_X11;
+    return -1;
+}
 
 /** Nodes collect new transactions into a block, hash them into a hash tree,
  * and scan through nonce values to make the block's hash satisfy proof-of-work
@@ -55,6 +95,7 @@ public:
     }
 
     uint256 GetHash() const;
+    uint256 GetPoWHash(int algo) const;
 
     int64_t GetBlockTime() const
     {

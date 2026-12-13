@@ -4120,8 +4120,18 @@ void CChainState::ReceivedBlockTransactions(const CBlock& block, CBlockIndex* pi
 static bool CheckBlockHeader(const CBlockHeader& block, const uint256& hash, BlockValidationState& state, const Consensus::Params& consensusParams, bool fCheckPOW = true)
 {
     // Check proof of work matches claimed amount
-    if (fCheckPOW && !CheckProofOfWork(hash, block.nBits, consensusParams))
-        return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
+    if (fCheckPOW) {
+        const int algo = GetAlgo(block.nVersion);
+        if (consensusParams.nMultiAlgoForkHeight < 999999999 && algo >= NUM_ALGOS) {
+            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo", "unknown pow algo");
+        }
+        const uint256 powHash = (consensusParams.nMultiAlgoForkHeight < 999999999 && algo != ALGO_YESPOWER)
+            ? block.GetPoWHash(algo)
+            : hash;
+        if (!CheckProofOfWork(powHash, block.nBits, consensusParams)) {
+            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
+        }
+    }
 
     // Check DevNet
     if (!consensusParams.hashDevnetGenesisBlock.IsNull() &&
@@ -4222,6 +4232,18 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
     AssertLockHeld(::cs_main);
     assert(pindexPrev != nullptr);
     const int nHeight = pindexPrev->nHeight + 1;
+
+    // Check Multi-Algo fork rules
+    const auto& consensusParams = chainman.GetConsensus();
+    if (consensusParams.nMultiAlgoForkHeight < 999999999) {
+        const int algo = GetAlgo(block.nVersion);
+        if (nHeight < consensusParams.nMultiAlgoForkHeight && algo != ALGO_YESPOWER) {
+            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo-pre-fork", "multi-algo block before fork");
+        }
+        if (nHeight >= consensusParams.nMultiAlgoForkHeight && algo >= NUM_ALGOS) {
+            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo", "unknown pow algo");
+        }
+    }
 
     // Check proof of work
     if (chainman.GetParams().NetworkIDString() == CBaseChainParams::MAIN && nHeight <= 68589){

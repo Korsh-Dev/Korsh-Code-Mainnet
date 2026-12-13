@@ -764,7 +764,8 @@ bool ReadBlockFromDisk(CBlock& block, const FlatFilePos& pos, const Consensus::P
     }
 
     // Check the header
-    if (!CheckProofOfWork(block.GetHash(), block.nBits, consensusParams)) {
+    const int algo = (consensusParams.nMultiAlgoForkHeight < 999999999) ? GetAlgo(block.nVersion) : ALGO_YESPOWER;
+    if (algo >= NUM_ALGOS || !CheckProofOfWork(block.GetPoWHash(algo), block.nBits, consensusParams)) {
         return error("ReadBlockFromDisk: Errors in block header at %s", pos.ToString());
     }
 

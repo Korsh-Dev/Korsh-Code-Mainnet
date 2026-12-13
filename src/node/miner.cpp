@@ -180,7 +180,7 @@ static bool CalcCbTxBestChainlock(const chainlock::Chainlocks& chainlocks, const
 }
 
 
-std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& scriptPubKeyIn)
+std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& scriptPubKeyIn, int nAlgo)
 {
     int64_t nTimeStart = GetTimeMicros();
 
@@ -217,6 +217,9 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
     // -blockversion=N to test forking scenarios
     if (Params().NetworkIDString() != CBaseChainParams::MAIN) {
         pblock->nVersion = gArgs.GetIntArg("-blockversion", pblock->nVersion);
+    }
+    if (nHeight >= chainparams.GetConsensus().nMultiAlgoForkHeight && nAlgo >= 0 && nAlgo < NUM_ALGOS) {
+        SetAlgo(pblock->nVersion, nAlgo);
     }
 
     pblock->nTime = GetAdjustedTime();
