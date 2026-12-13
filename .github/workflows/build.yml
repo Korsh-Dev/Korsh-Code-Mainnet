@@ -89,9 +89,7 @@ jobs:
     name: linux64_multiprocess
     uses: ./.github/workflows/build-depends.yml
     needs: [container, cache-sources]
-    if: |
-      vars.SKIP_LINUX64_MULTIPROCESS == '' ||
-      vars.SKIP_LINUX64_TSAN == ''
+    if: false # Disabled: capnproto-c++-1.3.0.tar.gz returns 404 from upstream & mirror
     with:
       build-target: linux64_multiprocess
       container-path: ${{ needs.container.outputs.path }}
@@ -170,7 +168,7 @@ jobs:
     name: linux64_multiprocess-build
     uses: ./.github/workflows/build-src.yml
     needs: [container, depends-linux64_multiprocess, lint]
-    if: ${{ vars.SKIP_LINUX64_MULTIPROCESS == '' }}
+    if: false # Disabled alongside depends-linux64_multiprocess
     with:
       build-target: linux64_multiprocess
       container-path: ${{ needs.container.outputs.path }}
@@ -206,7 +204,7 @@ jobs:
     name: linux64_tsan-build
     uses: ./.github/workflows/build-src.yml
     needs: [container, depends-linux64_multiprocess]
-    if: ${{ vars.SKIP_LINUX64_TSAN == '' }}
+    if: false # Disabled alongside depends-linux64_multiprocess
     with:
       build-target: linux64_tsan
       container-path: ${{ needs.container.outputs.path }}

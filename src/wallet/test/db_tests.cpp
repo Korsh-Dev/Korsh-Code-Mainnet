@@ -6,6 +6,7 @@
 
 #include <fs.h>
 #include <test/util/setup_common.h>
+#include <tinyformat.h>
 #include <wallet/bdb.h>
 
 #include <algorithm>
@@ -333,7 +334,7 @@ BOOST_AUTO_TEST_CASE(bdb_failed_checkpoint_preserves_recovery_logs)
         auto batch = source_db.MakeBatch();
         BOOST_REQUIRE(batch->TxnBegin());
         for (int i = 0; i < 128; ++i) {
-            BOOST_REQUIRE(batch->Write(std::string{"synthetic-key-"} + std::to_string(i), std::string{"synthetic-value"}));
+            BOOST_REQUIRE(batch->Write(std::string{"synthetic-key-"} + strprintf("%d", i), std::string{"synthetic-value"}));
         }
         BOOST_REQUIRE(batch->TxnCommit());
     }
