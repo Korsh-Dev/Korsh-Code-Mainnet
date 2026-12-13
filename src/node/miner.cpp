@@ -215,11 +215,11 @@ std::unique_ptr<CBlockTemplate> BlockAssembler::CreateNewBlock(const CScript& sc
     pblock->nVersion = m_chainstate.m_chainman.m_versionbitscache.ComputeBlockVersion(pindexPrev, chainparams.GetConsensus());
     // Non-mainnet only: allow overriding block.nVersion with
     // -blockversion=N to test forking scenarios
-    if (Params().NetworkIDString() != CBaseChainParams::MAIN) {
-        pblock->nVersion = gArgs.GetIntArg("-blockversion", pblock->nVersion);
-    }
     if (nHeight >= chainparams.GetConsensus().nMultiAlgoForkHeight && nAlgo >= 0 && nAlgo < NUM_ALGOS) {
         SetAlgo(pblock->nVersion, nAlgo);
+    }
+    if (Params().NetworkIDString() != CBaseChainParams::MAIN) {
+        pblock->nVersion = gArgs.GetIntArg("-blockversion", pblock->nVersion);
     }
 
     pblock->nTime = GetAdjustedTime();
