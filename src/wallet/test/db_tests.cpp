@@ -225,13 +225,13 @@ BOOST_AUTO_TEST_CASE(bdb_environment_lookup_fails_closed_during_teardown)
     std::weak_ptr<BerkeleyEnvironment> environment_weak{environment};
     std::promise<void> dropping_last_reference;
     auto dropping_last_reference_future = dropping_last_reference.get_future();
-    std::jthread destroyer;
+    std::thread destroyer;
     std::shared_ptr<BerkeleyEnvironment> overlapping_environment;
     bool observed_expiration{false};
 
     {
         LOCK(cs_db);
-        destroyer = std::jthread([environment = std::move(environment), &dropping_last_reference]() mutable {
+        destroyer = std::thread([environment = std::move(environment), &dropping_last_reference]() mutable {
             dropping_last_reference.set_value();
             environment.reset();
         });
