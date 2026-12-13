@@ -244,6 +244,7 @@ BOOST_FIXTURE_TEST_CASE(wallet_load_fails_if_database_cursor_cannot_close, TestC
     BOOST_CHECK_EQUAL(*close_calls, 1);
 }
 
+#ifdef USE_BDB
 BOOST_FIXTURE_TEST_CASE(wallet_auto_backup_reports_environment_teardown, TestChain100Setup)
 {
     const fs::path wallet_dir = m_args.GetDataDirNet() / "auto-backup-environment-teardown";
@@ -262,7 +263,7 @@ BOOST_FIXTURE_TEST_CASE(wallet_auto_backup_reports_environment_teardown, TestCha
     std::weak_ptr<BerkeleyEnvironment> environment_weak{environment};
     std::promise<void> dropping_last_reference;
     auto dropping_last_reference_future = dropping_last_reference.get_future();
-    std::jthread destroyer;
+    std::thread destroyer;
     auto wallet = std::make_unique<CWallet>(m_node.chain.get(), m_node.coinjoin_loader.get(), "", m_args,
                                             std::make_unique<BackupSupportedDummyDatabase>());
     CWallet::InitAutoBackup();
@@ -275,7 +276,7 @@ BOOST_FIXTURE_TEST_CASE(wallet_auto_backup_reports_environment_teardown, TestCha
 
     {
         LOCK(cs_db);
-        destroyer = std::jthread([environment = std::move(environment), &dropping_last_reference]() mutable {
+        destroyer = std::thread([environment = std::move(environment), &dropping_last_reference]() mutable {
             dropping_last_reference.set_value();
             environment.reset();
         });
@@ -296,6 +297,7 @@ BOOST_FIXTURE_TEST_CASE(wallet_auto_backup_reports_environment_teardown, TestCha
     BOOST_CHECK_EQUAL(::nWalletBackups, backups_before_teardown);
     CWallet::InitAutoBackup();
 }
+#endif // USE_BDB
 
 BOOST_FIXTURE_TEST_CASE(scan_for_wallet_transactions, TestChain100Setup)
 {
