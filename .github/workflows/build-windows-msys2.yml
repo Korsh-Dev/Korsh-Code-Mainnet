@@ -231,12 +231,24 @@ jobs:
       - name: Collect all six release executables
         run: |
           mkdir -p artifacts/korsh-windows-msys2/bin artifacts/korsh-windows-msys2/params
-          cp src/korshd.exe       artifacts/korsh-windows-msys2/bin/
-          cp src/korsh-cli.exe    artifacts/korsh-windows-msys2/bin/
-          cp src/korsh-tx.exe     artifacts/korsh-windows-msys2/bin/
-          cp src/korsh-util.exe   artifacts/korsh-windows-msys2/bin/
-          cp src/korsh-wallet.exe artifacts/korsh-windows-msys2/bin/
-          cp src/qt/korsh-qt.exe  artifacts/korsh-windows-msys2/bin/
+          copy_bin() {
+            local rel="$1"
+            local dir
+            dir="$(dirname "$rel")"
+            local base
+            base="$(basename "$rel")"
+            if [ -f "src/$dir/.libs/$base" ]; then
+              cp "src/$dir/.libs/$base" artifacts/korsh-windows-msys2/bin/
+            else
+              cp "src/$rel" artifacts/korsh-windows-msys2/bin/
+            fi
+          }
+          copy_bin korshd.exe
+          copy_bin korsh-cli.exe
+          copy_bin korsh-tx.exe
+          copy_bin korsh-util.exe
+          copy_bin korsh-wallet.exe
+          copy_bin qt/korsh-qt.exe
           cp params/sapling-spend.params params/sapling-output.params artifacts/korsh-windows-msys2/params/
           for exe in artifacts/korsh-windows-msys2/bin/*.exe; do
             strip "$exe"
@@ -262,7 +274,10 @@ jobs:
           bins = sorted(bin_dir.glob("*.exe"))
           if len(bins) != 6:
               raise SystemExit(f"Expected six release executables, found {len(bins)}")
-          system32 = Path(os.environ["SystemRoot"]) / "System32"
+          system32 = Path("/c/Windows/System32")
+          if not system32.is_dir():
+              sr = os.environ.get("SYSTEMROOT") or os.environ.get("SystemRoot") or r"C:\Windows"
+              system32 = Path(sr) / "System32"
           system32_lower = {p.name.lower() for p in system32.glob("*.dll")}
 
           def get_imports(path: Path):
