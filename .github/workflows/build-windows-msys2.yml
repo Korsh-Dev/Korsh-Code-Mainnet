@@ -278,7 +278,8 @@ jobs:
           if not system32.is_dir():
               sr = os.environ.get("SYSTEMROOT") or os.environ.get("SystemRoot") or r"C:\Windows"
               system32 = Path(sr) / "System32"
-          system32_lower = {p.name.lower() for p in system32.glob("*.dll")}
+          system32_lower = {p.name.lower() for p in system32.iterdir() if p.is_file()}
+          mingw_lower = {p.name.lower(): p for p in mingw_bin.iterdir() if p.is_file()}
 
           def get_imports(path: Path):
               output = subprocess.check_output(["objdump", "-p", str(path)], text=True)
@@ -303,12 +304,12 @@ jobs:
                       continue
                   target = bin_dir / dll
                   if not target.is_file():
-                      src = mingw_bin / dll
-                      if not src.is_file():
+                      src = mingw_lower.get(low)
+                      if not src:
                           raise SystemExit(f"{current.name} requires {dll}, not found in System32 or {mingw_bin}")
-                      shutil.copy2(src, target)
-                      copied.append(dll)
-                      queue.append(target)
+                      shutil.copy2(src, bin_dir / src.name)
+                      copied.append(src.name)
+                      queue.append(bin_dir / src.name)
 
           print(f"Bundled {len(copied)} runtime DLLs into bin/: {sorted(copied)}")
           PY
