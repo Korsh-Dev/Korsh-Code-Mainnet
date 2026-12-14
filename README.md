@@ -4,10 +4,10 @@
   <img src="doc/korsh-logo.png" alt="Korsh (KSH)" width="150">
 </p>
 
-[![Release](https://img.shields.io/badge/release-v0.0.6.1-blue.svg)](https://github.com/Korsh-Dev/Korsh-Code-Mainnet/releases)
+[![Release](https://img.shields.io/badge/release-v0.0.7-blue.svg)](https://github.com/Korsh-Dev/Korsh-Code-Mainnet/releases/tag/v0.0.7)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-**Korsh Core** is the reference implementation of Korsh (KSH), a decentralized, peer-to-peer cryptocurrency focused on security, fast settlement, ASIC-resistant CPU mining, and community governance.
+**Korsh Core** is the reference implementation of Korsh (KSH), a decentralized, peer-to-peer cryptocurrency focused on security, fast settlement, **Multi-Algorithm Proof-of-Work (`YesPower` + `SHA-256d` + `X11`)**, and community governance.
 
 
 ---
@@ -18,7 +18,8 @@
 | :--- | :--- |
 | **Coin Name** | Korsh |
 | **Ticker** | **KSH** |
-| **Consensus Model** | **Proof-of-Work (YesPower CPU) with deterministic masternodes; quorums and Dash Platform disabled** |
+| **Consensus Model** | **Multi-Algo Proof-of-Work (`YesPower` + `SHA-256d` + `X11` starting at block `120,500`)** with deterministic masternodes |
+| **Multi-Algo Hard Fork (`v0.0.7`)** | Mainnet activation at block **`120,500`** (Testnet/Regtest at block `1`; overridable via `-testactivationheight=multialgo@N`) |
 | **Block Time** | 60 seconds (1 minute) |
 | **Initial Block Subsidy** | **2 KSH** (70% miner / 30% masternodes) |
 | **Halving Interval** | 2,500,000 blocks |
@@ -27,7 +28,8 @@
 | **Regular Masternode Collateral** | **1,500 KSH** |
 | **Evo Masternode Collateral** | **7,500 KSH**, disabled initially and reserved for future activation by block height |
 | **Masternode Payments** | 30% of the block subsidy; regular masternodes remain enabled |
-| **Difficulty Retarget** | Targeted every 20 blocks using a 20-minute timespan |
+| **Difficulty Retarget** | Independent per-algorithm `DarkGravityWaveMultiAlgo` (20-block window per algo, YesPower continuity across fork, anti-instamine initial floors on Mainnet) |
+| **Chainwork Weighting** | Normalized `GetBlockProof` (`YesPower = 1x`, `X11 = >> 10`, `SHA-256d = >> 20`) |
 | **Optional Services** | Quorums, InstantSend, ChainLocks, Dash Platform, governance, superblocks and Evo masternodes disabled initially; retained for future height-based activation |
 | **Default P2P Port** | `9777` |
 | **RPC Default Port** | `9776` |
@@ -60,14 +62,21 @@ The node verifies this genesis at startup and reports it as mainnet block 0.
 
 ### 1. Prerequisites (Ubuntu / Debian / WSL2)
 
-Install the required build tools and libraries:
+Install the required build tools, libraries, and Qt5 (for the graphical wallet `korsh-qt`):
 
 ```bash
-sudo apt update
-sudo apt install -y build-essential libtool autotools-dev automake pkg-config \
-    bsdmainutils python3 libssl-dev libevent-dev libboost-all-dev \
-    libdb5.3++-dev libdb5.3-dev libsqlite3-dev libzmq3-dev \
-    libgmp-dev libsodium-dev cargo rustc dos2unix
+sudo apt-get update
+sudo apt-get install -y build-essential libtool autotools-dev automake pkg-config \
+    bsdmainutils python3 libssl-dev libevent-dev libboost-dev \
+    libdb++-dev libsqlite3-dev libzmq3-dev libgmp-dev libsodium-dev \
+    qtbase5-dev qttools5-dev qttools5-dev-tools libqrencode-dev dos2unix
+```
+
+Install the **Rust `stable` toolchain** via `rustup` (required by `Cargo.lock` v4 — distro `apt` packages like Cargo 1.65 are too old):
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+source "$HOME/.cargo/env"
 ```
 
 ### 2. Clone the Repository
@@ -83,8 +92,11 @@ cd Korsh-Code-Mainnet
 # Generate configuration scripts
 ./autogen.sh
 
-# Configure build (headless daemon without GUI/tests for maximum speed)
-./configure --without-gui --disable-tests --disable-bench --with-incompatible-bdb --disable-man
+# Option A: Full build including Qt5 graphical wallet (korsh-qt + korshd + korsh-cli)
+./configure --with-gui=qt5 --disable-bench --disable-fuzz-binary --with-incompatible-bdb
+
+# Option B: Headless server build (korshd + korsh-cli only)
+# ./configure --without-gui --disable-bench --disable-fuzz-binary --with-incompatible-bdb
 
 # Build binaries using all CPU cores
 make -j$(nproc)
@@ -135,14 +147,19 @@ rpcallowip=127.0.0.1
 
 ---
 
-## Mining Korsh (Yespower)
+## Mining Korsh (Multi-Algo: YesPower + SHA-256d + X11)
 
-Korsh uses the **Yespower** proof-of-work algorithm (YesPower 1.0) tuned so that
-CPU mining is practical on ordinary hardware — old desktops, laptops and phones —
-while GPUs and ASICs still gain nothing, because the working set does not fit in
-their per-thread memory.
+Starting at Mainnet block **`120,500`** (`v0.0.7`), Korsh supports **3 Proof-of-Work algorithms** encoded in `nVersion` bits `9–11` (`VERSION_ALGO_MASK = 0x0E00`), each with its own independent 20-block `DarkGravityWaveMultiAlgo` difficulty window:
 
-### Cache footprint
+| Algo ID | Name (`pow_algo`) | `nVersion` Bits (`9–11`) | Target Hardware | Mainnet Initial Floor (`nBits`) |
+| :--- | :--- | :--- | :--- | :--- |
+| `0` | **`yespower`** *(default / historical)* | `0x0000` | CPU (`YesPower 1.0, N=256, r=8`) | Preserves pre-fork difficulty |
+| `1` | **`sha256d`** | `0x0200` | GPU / ASIC SHA-256 | `0x1c0fffff` (~diff 16) |
+| `2` | **`x11`** | `0x0400` | GPU / ASIC X11 (11 SPH rounds) | `0x1d00ffff` (diff 1) |
+
+### YesPower (Algo 0) Cache Footprint
+
+Korsh's primary CPU algorithm **YesPower 1.0** remains 100% preserved so that CPU mining stays practical on ordinary hardware — desktops, laptops, and mobile devices:
 
 The memory a single hash needs is `128 * N * r` bytes plus roughly 100 KB of
 S-boxes. Korsh runs **N = 256, r = 8**, the smallest configuration Yespower
@@ -163,18 +180,25 @@ Anyone mining Korsh must use a miner built for **YesPower 1.0, N=256, r=8 with
 no personalisation**. A miner compiled for the previous r=32 parameters produces
 blocks that the network rejects.
 
-### Solo mining
+### Solo & Pool Mining RPCs
 
-The node can mine on its own:
+The node can mine any enabled algorithm directly via RPC (after `nMultiAlgoForkHeight`):
 
 ```bash
 ./src/korsh-cli createwallet mining
 ADDR=$(./src/korsh-cli getnewaddress)
-./src/korsh-cli generatetoaddress 1 "$ADDR"
+
+# Mine YesPower (default), SHA-256d, or X11 (post-fork)
+./src/korsh-cli generatetoaddress 1 "$ADDR" 1000000 "yespower"
+./src/korsh-cli generatetoaddress 1 "$ADDR" 1000000 "sha256d"
+./src/korsh-cli generatetoaddress 1 "$ADDR" 1000000 "x11"
+
+# External pool / GPU / ASIC miners via getblocktemplate
+./src/korsh-cli getblocktemplate '{"rules":["segwit"],"algo":"sha256d"}'
+./src/korsh-cli getblocktemplate '{"rules":["segwit"],"algo":"x11"}'
 ```
 
-Any external miner must talk to the node's RPC and implement the parameters
-above.
+`getblock` and `getblockheader` also expose `"pow_algo"` (`"yespower"`, `"sha256d"`, or `"x11"`) for explorers and pools.
 
 ---
 
