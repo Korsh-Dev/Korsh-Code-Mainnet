@@ -11,6 +11,7 @@
 #include <uint256.h>
 #include <llmq/params.h>
 
+#include <array>
 #include <limits>
 #include <vector>
 
@@ -173,8 +174,10 @@ struct Params {
     int nKSHSmallQuorumsHeight;
     /** Block height at which Korsh v0.0.5 consensus hard fork activates */
     int nKSHv005ForkHeight;
-    /** Block height at which Multi-Algo PoW (X11 + SHA-256d) activates */
+    /** Block height at which Multi-Algo PoW (YesPower + SHA-256d + X11) activates */
     int nMultiAlgoForkHeight{999999999};
+    /** Initial compact target (nBits) per algo for the first 20 post-fork blocks (0 = use powLimit) */
+    std::array<unsigned int, 3> nMultiAlgoInitialBits{{0, 0, 0}};
     /** Block height at which WITHDRAWALS (Deployment of quorum fix and higher limits for withdrawals) becomes active */
     int WithdrawalsHeight;
     /** Don't warn about unknown BIP 9 activations below this height.

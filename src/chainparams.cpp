@@ -218,6 +218,7 @@ public:
         consensus.WithdrawalsHeight = 999999999;
         consensus.nKSHv005ForkHeight = 999999999; // v0.0.5 retarget/sporks intentionally DISABLED on mainnet (never activates)
         consensus.nMultiAlgoForkHeight = 999999999; // Multi-Algo PoW disabled on mainnet
+        consensus.nMultiAlgoInitialBits = {0, 0x1d00ffff, 0x1d00ffff}; // Safe initial diff floor for SHA-256d and X11 on mainnet
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = uint256S("00ffffffff000000000000000000000000000000000000000000000000000000");
         consensus.nPowTargetTimespan = 60 * 60;
@@ -345,9 +346,11 @@ public:
 /**
  * Testnet (v3): public test network which is reset from time to time.
  */
+static void MaybeUpdateHeights(const ArgsManager& args, Consensus::Params& consensus);
+
 class CTestNetParams : public CChainParams {
 public:
-    CTestNetParams() {
+    explicit CTestNetParams(const ArgsManager& args) {
         strNetworkID = CBaseChainParams::TESTNET;
         consensus.nMaxMoney = 10'000'000 * COIN;
         consensus.nSubsidyHalvingInterval = 1030596;
@@ -516,8 +519,6 @@ public:
 /**
  * Devnet: The Development network intended for developers use.
  */
-static void MaybeUpdateHeights(const ArgsManager& args, Consensus::Params& consensus);
-
 class CDevNetParams : public CChainParams {
 public:
     explicit CDevNetParams(const ArgsManager& args) {
@@ -1065,6 +1066,8 @@ static void MaybeUpdateHeights(const ArgsManager& args, Consensus::Params& conse
             consensus.nKSHv040Height = int{height};
         } else if (name == "ksh005") {
             consensus.nKSHv005ForkHeight = int{height};
+        } else if (name == "multialgo") {
+            consensus.nMultiAlgoForkHeight = int{height};
         } else {
             throw std::runtime_error(strprintf("Invalid name (%s) for -testactivationheight=name@height.", arg));
         }
@@ -1385,7 +1388,7 @@ std::unique_ptr<const CChainParams> CreateChainParams(const ArgsManager& args, c
     if (chain == CBaseChainParams::MAIN) {
         return std::unique_ptr<CChainParams>(new CMainParams());
     } else if (chain == CBaseChainParams::TESTNET) {
-        return std::unique_ptr<CChainParams>(new CTestNetParams());
+        return std::unique_ptr<CChainParams>(new CTestNetParams(args));
     } else if (chain == CBaseChainParams::DEVNET) {
         return std::unique_ptr<CChainParams>(new CDevNetParams(args));
     } else if (chain == CBaseChainParams::REGTEST) {

@@ -136,15 +136,20 @@ unsigned int DarkGravityWaveMultiAlgo(const CBlockIndex* pindexLast, int algo, c
         return bnPowLimit.GetCompact();
     }
 
+    // YesPower (algo 0) preserves difficulty continuity across the fork by walking into pre-fork blocks.
+    const int minHeight = (algo == ALGO_YESPOWER) ? 1 : params.nMultiAlgoForkHeight;
     const CBlockIndex* pindex = pindexLast;
     const CBlockIndex* pindexNewest = nullptr;
     const CBlockIndex* pindexOldest = nullptr;
     arith_uint256 bnPastTargetAvg;
     unsigned int nCountBlocks = 0;
+    int64_t nTargetTimespan = 0;
 
-    while (pindex && pindex->nHeight >= params.nMultiAlgoForkHeight && nCountBlocks < nPastBlocks) {
-        if (GetAlgo(pindex->nVersion) == algo) {
+    while (pindex && pindex->nHeight >= minHeight && nCountBlocks < nPastBlocks) {
+        const int blockAlgo = (pindex->nHeight >= params.nMultiAlgoForkHeight) ? GetAlgo(pindex->nVersion) : ALGO_YESPOWER;
+        if (blockAlgo == algo) {
             nCountBlocks++;
+            nTargetTimespan += (pindex->nHeight >= params.nMultiAlgoForkHeight) ? (nTargetSpacing * NUM_ALGOS) : nTargetSpacing;
             arith_uint256 bnTarget = arith_uint256().SetCompact(pindex->nBits);
             if (nCountBlocks == 1) {
                 bnPastTargetAvg = bnTarget;
@@ -157,13 +162,15 @@ unsigned int DarkGravityWaveMultiAlgo(const CBlockIndex* pindexLast, int algo, c
         pindex = pindex->pprev;
     }
 
-    if (nCountBlocks < nPastBlocks || !pindexNewest || !pindexOldest) {
+    if (nCountBlocks < nPastBlocks || !pindexNewest || !pindexOldest || nTargetTimespan <= 0) {
+        if (params.nMultiAlgoInitialBits[algo] != 0) {
+            return params.nMultiAlgoInitialBits[algo];
+        }
         return bnPowLimit.GetCompact();
     }
 
     arith_uint256 bnNew(bnPastTargetAvg);
     int64_t nActualTimespan = pindexNewest->GetBlockTime() - pindexOldest->GetBlockTime();
-    int64_t nTargetTimespan = static_cast<int64_t>(nPastBlocks) * (nTargetSpacing * NUM_ALGOS);
 
     if (nActualTimespan < nTargetTimespan / 3) {
         nActualTimespan = nTargetTimespan / 3;

@@ -302,4 +302,44 @@ BOOST_AUTO_TEST_CASE(multialgo_dgw_independent_difficulty)
     BOOST_CHECK(nBitsSha != 0x1e0ffff0); // Must NOT inherit YESPOWER difficulty
 }
 
+BOOST_AUTO_TEST_CASE(multialgo_fork_transition_continuity)
+{
+    const auto chainParams = CreateChainParams(*m_node.args, CBaseChainParams::TESTNET);
+    Consensus::Params params = chainParams->GetConsensus();
+    params.nMultiAlgoForkHeight = 25;
+    params.nMultiAlgoInitialBits = {0, 0x1d00ffff, 0x1d00ffff};
+
+    // Build 24 pre-fork YesPower blocks with tight target 0x1e0ffff0
+    std::vector<CBlockIndex> blocks(25);
+    for (int i = 0; i <= 24; ++i) {
+        blocks[i].nHeight = i;
+        blocks[i].pprev = (i == 0) ? nullptr : &blocks[i - 1];
+        blocks[i].nTime = 1700000000 + i * 60;
+        blocks[i].nVersion = 0x20000000;
+        blocks[i].nBits = 0x1e0ffff0;
+    }
+
+    // At height 25 (fork block): YesPower must preserve pre-fork DGW difficulty (19/20 * 0x1e0ffff0 = 0x1e0f3324, NOT drop to powLimit)
+    CBlockHeader forkYes;
+    forkYes.nVersion = 0x20000000;
+    SetAlgo(forkYes.nVersion, ALGO_YESPOWER);
+    forkYes.nTime = blocks[24].nTime + 60;
+    unsigned int nBitsYes = GetNextWorkRequired(&blocks[24], &forkYes, params);
+    BOOST_CHECK_EQUAL(nBitsYes, 0x1e0f3324U);
+    BOOST_CHECK(nBitsYes != UintToArith256(params.powLimit).GetCompact());
+
+    // At height 25: SHA256D and X11 must start at nMultiAlgoInitialBits (0x1d00ffff)
+    CBlockHeader forkSha;
+    forkSha.nVersion = 0x20000000;
+    SetAlgo(forkSha.nVersion, ALGO_SHA256D);
+    forkSha.nTime = blocks[24].nTime + 60;
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks[24], &forkSha, params), 0x1d00ffffU);
+
+    CBlockHeader forkX11;
+    forkX11.nVersion = 0x20000000;
+    SetAlgo(forkX11.nVersion, ALGO_X11);
+    forkX11.nTime = blocks[24].nTime + 60;
+    BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks[24], &forkX11, params), 0x1d00ffffU);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
