@@ -2,7 +2,7 @@ name: Build Windows (MSYS2 / BDB 6.2 + Qt5)
 
 # Windows-native build using MSYS2 + MinGW-w64 on GitHub's windows-latest
 # runner. Produces a portable ZIP with all six release executables, linked
-# statically against Berkeley DB 6.2 and Qt5. No runtime DLLs are required.
+# statically against Berkeley DB 6.2 and bundled with Qt5 runtime DLLs.
 #
 # Triggers automatically on every v* tag — no manual rebuild needed at
 # release time. Runs alongside the standard Guix matrix so Linux/macOS
@@ -47,11 +47,11 @@ jobs:
             mingw-w64-x86_64-db
             mingw-w64-x86_64-openssl
             mingw-w64-x86_64-libevent
-            mingw-w64-x86_64-zeromq
             mingw-w64-x86_64-sqlite3
             mingw-w64-x86_64-miniupnpc
-            mingw-w64-x86_64-libnatpmp
-            mingw-w64-x86_64-qt5-static
+            mingw-w64-x86_64-qt5-base
+            mingw-w64-x86_64-qt5-tools
+            mingw-w64-x86_64-qt5-translations
             mingw-w64-x86_64-freetype
             mingw-w64-x86_64-harfbuzz
             mingw-w64-x86_64-zstd
@@ -63,7 +63,7 @@ jobs:
           cargo --version
           pkg-config --modversion libdb_cxx || true
           pacman -Qi mingw-w64-x86_64-db 2>/dev/null | head -5 || true
-          ls /mingw64/qt5-static/bin/qmake.exe && /mingw64/qt5-static/bin/qmake.exe -v || true
+          ls /mingw64/bin/qmake.exe && /mingw64/bin/qmake.exe -v || true
 
       - name: Resolve package version
         run: |
@@ -74,92 +74,16 @@ jobs:
       - name: autogen
         run: ./autogen.sh
 
-      - name: Debug Qt5-static layout
-        run: |
-          set +e
-          echo "--- /mingw64/qt5-static/ root ---"
-          ls /mingw64/qt5-static/
-          echo "--- /mingw64/qt5-static/share/ ---"
-          ls /mingw64/qt5-static/share/ 2>/dev/null
-          echo "--- find libqminimal.a anywhere ---"
-          find /mingw64 -name 'libqminimal*' 2>/dev/null | head
-          echo "--- find libq*.a under /mingw64/qt5-static/ ---"
-          find /mingw64/qt5-static -name 'libq*.a' 2>/dev/null | head -30
-          echo "--- find any .a containing 'minimal' or 'windows' under qt5-static ---"
-          find /mingw64/qt5-static \( -name '*minimal*' -o -name '*qwindows*' \) 2>/dev/null | head -40
-          echo "--- libQt5*.a (lib/) ---"
-          ls /mingw64/qt5-static/lib/libQt5*.a 2>/dev/null | head -20
-          echo "--- pkgconfig content ---"
-          ls /mingw64/qt5-static/lib/pkgconfig/ 2>/dev/null | head -40
-          true
-
-      - name: Synthesize .pc stubs for Qt5 private support modules
-        # bitcoin_qt.m4 looks up Qt5AccessibilitySupport / ThemeSupport /
-        # FontDatabaseSupport / etc via PKG_CHECK_MODULES, but MSYS2's
-        # qt5-static package only ships .pc files for the public Qt5
-        # modules — not the private internal *Support libraries (whose
-        # static .a files are shipped). Generate minimal .pc stubs that
-        # point at the static archives so configure can finish detection.
-        run: |
-          QT_PKGCFG=/mingw64/qt5-static/lib/pkgconfig
-          QT_LIBDIR=/mingw64/qt5-static/lib
-          QT_INCDIR=/mingw64/qt5-static/include
-          QT_VERSION=$(/mingw64/qt5-static/bin/qmake.exe -query QT_VERSION 2>/dev/null | tr -d '\r' || echo 5.15.18)
-          echo "Qt version: $QT_VERSION"
-          echo "--- existing pkgconfig modules ---"
-          ls $QT_PKGCFG | grep -i "Qt5" | head -20
-          echo "--- missing modules will be stubbed ---"
-          for mod in AccessibilitySupport DeviceDiscoverySupport EdidSupport EventDispatcherSupport FbSupport FontDatabaseSupport ThemeSupport WindowsUIAutomationSupport VulkanSupport; do
-            pc="$QT_PKGCFG/Qt5$mod.pc"
-            lib="$QT_LIBDIR/libQt5$mod.a"
-            if [ -f "$pc" ]; then
-              echo "  Qt5$mod: .pc already exists"
-            elif [ -f "$lib" ]; then
-              cat > "$pc" <<EOF
-          prefix=/mingw64/qt5-static
-          libdir=\${prefix}/lib
-          includedir=\${prefix}/include
-
-          Name: Qt5$mod
-          Description: Qt5 $mod private support module (MSYS2 stub)
-          Version: $QT_VERSION
-          Libs: -L\${libdir} -lQt5$mod
-          Cflags: -I\${includedir}/Qt5$mod -I\${includedir}
-          EOF
-              echo "  Qt5$mod: stubbed → $pc"
-            else
-              echo "  Qt5$mod: NEITHER .pc NOR .a exists, skipping"
-            fi
-          done
-
       - name: configure
         run: |
-          # Fully static build: BDB 6.2, Qt5, libgcc, libstdc++, winpthread
-          # all baked into the .exe so it drops on a clean Windows install
-          # with no DLLs alongside.
-          #
-          # MSYS2's /mingw64/lib/libdb_cxx.a is actually the *import library*
-          # for libdb_cxx-6.2.dll (1.6 MB stub). The true static archive is
-          # libdb_cxx-6.2.a (2.6 MB, contains the .o files). Pointing
-          # BDB_LIBS at both static archives pulls the wrapper and core into the binary.
-          #
-          # qt5-static lives at /mingw64/qt5-static/ in MSYS2 — its
-          # .pc files ship the full static-link dependency list (libpng,
-          # harfbuzz, freetype, pcre2, zlib, qtpcre2, etc.) so configure
-          # picks them up via PKG_CONFIG_PATH. --with-gui=qt5 forces qt5.
-          #
-          # -static + -static-libgcc + -static-libstdc++ avoid the
-          # libgcc_s_seh-1.dll / libstdc++-6.dll / libwinpthread-1.dll
-          # runtime deps that mingw normally introduces.
-          export PKG_CONFIG_PATH=/mingw64/qt5-static/lib/pkgconfig:/mingw64/lib/pkgconfig
-          export PATH=/mingw64/qt5-static/bin:$PATH
+          # Link Berkeley DB 6.2 statically (libdb_cxx-6.2.a + libdb-6.2.a) to stay
+          # 100% compatible with existing Windows v0.0.6/v0.0.6.1 wallets, and link
+          # against MSYS2 Qt5 shared libraries (bundled into bin/ via windeployqt).
+          export PKG_CONFIG_PATH=/mingw64/lib/pkgconfig
           # configure turns pkg-config's -I/mingw64/include into
           # -isystem /mingw64/include, which breaks the GCC C++ headers
           # (#include_next <stdlib.h>). Keep pkg-config from emitting it.
           export PKG_CONFIG_SYSTEM_INCLUDE_PATH=/mingw64/include
-          # The unversioned -ldb_cxx resolves to MSYS2's import library. Force
-          # both static archives so the released executables do not depend on
-          # libdb_cxx-6.2.dll or libdb-6.2.dll at runtime.
           BDB_CFLAGS="-I/mingw64/include" \
           BDB_LIBS="/mingw64/lib/libdb_cxx-6.2.a /mingw64/lib/libdb-6.2.a" \
           ./configure \
@@ -167,26 +91,23 @@ jobs:
             --disable-tests \
             --disable-gui-tests \
             --disable-stacktraces \
+            --disable-zmq \
+            --without-natpmp \
             --with-gui=qt5 \
-            --with-qt-bindir=/mingw64/qt5-static/bin \
-            --with-qt-incdir=/mingw64/qt5-static/include \
-            --with-qt-libdir=/mingw64/qt5-static/lib \
-            --with-qt-plugindir=/mingw64/qt5-static/share/qt5/plugins \
             --with-incompatible-bdb \
             --disable-maintainer-mode \
             --disable-dependency-tracking \
             BDB_LIBS="/mingw64/lib/libdb_cxx-6.2.a /mingw64/lib/libdb-6.2.a" \
-            LIBS="-L/mingw64/qt5-static/lib -L/mingw64/lib -lqtlibpng -lqtharfbuzz -lqtpcre2 -lz -lzstd -lfreetype -lbz2 -lpng16 -lgraphite2 -lbrotlidec -lbrotlicommon -lpcre2-8 -lusp10 -lrpcrt4 -lgdi32 -lole32 -loleaut32 -luuid -luser32 -lws2_32 -ladvapi32 -lkernel32" \
-            LDFLAGS="-static -static-libgcc -static-libstdc++ -L/mingw64/qt5-static/lib -L/mingw64/qt5-static/share/qt5/plugins/platforms -L/mingw64/qt5-static/share/qt5/plugins/styles" \
+            LDFLAGS="-static-libgcc -static-libstdc++" \
             || (cat config.log; false)
 
       # These gates compile the actual header independently of --disable-tests.
       # Native NTFS only: the cross/Wine job cannot replace either gate.
       - name: Native NTFS ACL core regression (no fixture privileges required)
         env:
-          ACL_QT_LINKAGE: static
+          ACL_QT_LINKAGE: dynamic
         run: |
-          export PKG_CONFIG_PATH=/mingw64/qt5-static/lib/pkgconfig:/mingw64/lib/pkgconfig
+          export PKG_CONFIG_PATH=/mingw64/lib/pkgconfig
           export PKG_CONFIG_SYSTEM_INCLUDE_PATH=/mingw64/include
           fixture_parent=$(cygpath -u "$RUNNER_TEMP")
           bash ci/korsh/test_windows_acl.sh "$fixture_parent" core
@@ -195,9 +116,9 @@ jobs:
         # The hosted Windows administrator token must have restore/symlink
         # privileges. Only the child test process enables them; failure is fatal.
         env:
-          ACL_QT_LINKAGE: static
+          ACL_QT_LINKAGE: dynamic
         run: |
-          export PKG_CONFIG_PATH=/mingw64/qt5-static/lib/pkgconfig:/mingw64/lib/pkgconfig
+          export PKG_CONFIG_PATH=/mingw64/lib/pkgconfig
           export PKG_CONFIG_SYSTEM_INCLUDE_PATH=/mingw64/include
           fixture_parent=$(cygpath -u "$RUNNER_TEMP")
           bash ci/korsh/test_windows_acl.sh "$fixture_parent" privileged
@@ -291,27 +212,53 @@ jobs:
             strip "$exe"
             file "$exe"
           done
+          /mingw64/bin/windeployqt.exe --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler artifacts/korsh-windows-msys2/bin/korsh-qt.exe
           python - <<'PY'
           import os
           import re
+          import shutil
           import subprocess
           from pathlib import Path
 
-          bins = sorted(Path("artifacts/korsh-windows-msys2/bin").glob("*.exe"))
+          bin_dir = Path("artifacts/korsh-windows-msys2/bin")
+          mingw_bin = Path("/mingw64/bin")
+          bins = sorted(bin_dir.glob("*.exe"))
           if len(bins) != 6:
               raise SystemExit(f"Expected six release executables, found {len(bins)}")
           system32 = Path(os.environ["SystemRoot"]) / "System32"
-          for binary in bins:
-              output = subprocess.check_output(["objdump", "-p", str(binary)], text=True)
-              imports = re.findall(r"DLL Name:\s*(\S+)", output)
-              if binary.name == "korsh-qt.exe" and "Windows GUI" not in output:
+          system32_lower = {p.name.lower() for p in system32.glob("*.dll")}
+
+          def get_imports(path: Path):
+              output = subprocess.check_output(["objdump", "-p", str(path)], text=True)
+              return output, re.findall(r"DLL Name:\s*(\S+)", output)
+
+          # Recursively bundle all required non-system MinGW/Qt DLLs into bin/
+          queue = list(bin_dir.rglob("*.exe")) + list(bin_dir.rglob("*.dll"))
+          seen = set()
+          copied = []
+          while queue:
+              current = queue.pop(0)
+              key = str(current.resolve()).lower()
+              if key in seen:
+                  continue
+              seen.add(key)
+              output, imports = get_imports(current)
+              if current.name == "korsh-qt.exe" and "Windows GUI" not in output:
                   raise SystemExit("korsh-qt.exe is not linked as a Windows GUI subsystem application")
-              external = [dll for dll in imports
-                          if not dll.lower().startswith(("api-ms-win-", "ext-ms-win-"))
-                          and not (system32 / dll).is_file()]
-              if external:
-                  raise SystemExit(f"{binary.name} imports DLLs absent from Windows System32: {external}")
-              print(f"{binary.name}: {len(imports)} imports, all are Windows system DLLs")
+              for dll in imports:
+                  low = dll.lower()
+                  if low.startswith(("api-ms-win-", "ext-ms-win-")) or low in system32_lower:
+                      continue
+                  target = bin_dir / dll
+                  if not target.is_file():
+                      src = mingw_bin / dll
+                      if not src.is_file():
+                          raise SystemExit(f"{current.name} requires {dll}, not found in System32 or {mingw_bin}")
+                      shutil.copy2(src, target)
+                      copied.append(dll)
+                      queue.append(target)
+
+          print(f"Bundled {len(copied)} runtime DLLs into bin/: {sorted(copied)}")
           PY
           echo "=== BDB version baked in ==="
           python -c 'from pathlib import Path; import re; b=Path("artifacts/korsh-windows-msys2/bin/korshd.exe").read_bytes(); m=re.search(rb"Berkeley DB [0-9.]+", b); print(m.group(0).decode() if m else "No embedded BDB version string")'
