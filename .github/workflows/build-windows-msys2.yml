@@ -46,7 +46,6 @@ jobs:
             mingw-w64-x86_64-boost
             mingw-w64-x86_64-db
             mingw-w64-x86_64-openssl
-            mingw-w64-x86_64-libsodium
             mingw-w64-x86_64-libevent
             mingw-w64-x86_64-sqlite3
             mingw-w64-x86_64-miniupnpc
@@ -69,6 +68,18 @@ jobs:
           VERSION=$(python -c 'import re; d=dict(re.findall(r"^define\(_CLIENT_VERSION_(MAJOR|MINOR|BUILD|REVISION),\s*([^)]+)\)", open("configure.ac").read(), re.M)); v=".".join(d[k] for k in ("MAJOR", "MINOR", "BUILD")); print(v + ("." + d["REVISION"] if int(d.get("REVISION", "0")) else ""))')
           echo "KORSH_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "Building Korsh Core v$VERSION"
+
+      - name: Build libsodium 1.0.20 (static)
+        run: |
+          set -euo pipefail
+          cd /tmp
+          curl -fsSL -o libsodium-1.0.20.tar.gz https://download.libsodium.org/libsodium/releases/libsodium-1.0.20.tar.gz
+          echo "ebb65ef6ca439333c2bb41a0c1990587288da07f6c7fd07cb3a18cc18d30ce19  libsodium-1.0.20.tar.gz" | sha256sum -c -
+          tar xzf libsodium-1.0.20.tar.gz
+          cd libsodium-1.0.20
+          ./configure --prefix=/mingw64 --enable-static --disable-shared
+          make -j4
+          make install
 
       - name: autogen
         run: ./autogen.sh
