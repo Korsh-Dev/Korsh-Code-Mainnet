@@ -50,6 +50,7 @@ jobs:
             mingw-w64-x86_64-sqlite3
             mingw-w64-x86_64-miniupnpc
             mingw-w64-x86_64-qt5-base
+            mingw-w64-x86_64-qt6-tools
             mingw-w64-x86_64-freetype
             mingw-w64-x86_64-harfbuzz
             mingw-w64-x86_64-zstd
@@ -82,8 +83,11 @@ jobs:
           # -isystem /mingw64/include, which breaks the GCC C++ headers
           # (#include_next <stdlib.h>). Keep pkg-config from emitting it.
           export PKG_CONFIG_SYSTEM_INCLUDE_PATH=/mingw64/include
+          LRELEASE_BIN=$(command -v lrelease-qt6 || find /mingw64 -name 'lrelease*.exe' 2>/dev/null | head -1)
+          echo "Using LRELEASE=$LRELEASE_BIN"
           BDB_CFLAGS="-I/mingw64/include" \
           BDB_LIBS="/mingw64/lib/libdb_cxx-6.2.a /mingw64/lib/libdb-6.2.a" \
+          LRELEASE="$LRELEASE_BIN" \
           ./configure \
             --disable-bench \
             --disable-tests \
