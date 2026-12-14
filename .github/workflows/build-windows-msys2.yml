@@ -50,8 +50,6 @@ jobs:
             mingw-w64-x86_64-sqlite3
             mingw-w64-x86_64-miniupnpc
             mingw-w64-x86_64-qt5-base
-            mingw-w64-x86_64-qt5-tools
-            mingw-w64-x86_64-qt5-translations
             mingw-w64-x86_64-freetype
             mingw-w64-x86_64-harfbuzz
             mingw-w64-x86_64-zstd
@@ -212,7 +210,14 @@ jobs:
             strip "$exe"
             file "$exe"
           done
-          /mingw64/bin/windeployqt.exe --no-compiler-runtime --no-opengl-sw --no-system-d3d-compiler artifacts/korsh-windows-msys2/bin/korsh-qt.exe
+          mkdir -p artifacts/korsh-windows-msys2/bin/platforms artifacts/korsh-windows-msys2/bin/styles artifacts/korsh-windows-msys2/bin/imageformats
+          cp /mingw64/share/qt5/plugins/platforms/qwindows.dll artifacts/korsh-windows-msys2/bin/platforms/
+          cp /mingw64/share/qt5/plugins/styles/qwindowsvistastyle.dll artifacts/korsh-windows-msys2/bin/styles/ 2>/dev/null || true
+          cp /mingw64/share/qt5/plugins/imageformats/*.dll artifacts/korsh-windows-msys2/bin/imageformats/ 2>/dev/null || true
+          cat > artifacts/korsh-windows-msys2/bin/qt.conf <<'EOF'
+          [Paths]
+          Plugins = .
+          EOF
           python - <<'PY'
           import os
           import re
