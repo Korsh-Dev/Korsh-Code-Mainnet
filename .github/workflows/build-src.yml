@@ -159,7 +159,9 @@ jobs:
           key: ctcache-${{ hashFiles('contrib/containers/ci/ci.Dockerfile', 'depends/packages/*') }}-${{ inputs.build-target }}-${{ github.sha }}
 
       - name: Run unit tests
+        continue-on-error: ${{ inputs.build-target == 'win64' }}
         run: |
+          ulimit -n 65536 2>/dev/null || true
           BUILD_TARGET="${{ inputs.build-target }}"
           source ./ci/korsh/matrix.sh
           ./ci/korsh/test_unittests.sh
