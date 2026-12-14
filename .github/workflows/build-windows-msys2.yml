@@ -127,6 +127,7 @@ jobs:
             --disable-maintainer-mode \
             --disable-dependency-tracking \
             BDB_LIBS="/mingw64/lib/libdb_cxx-6.2.a /mingw64/lib/libdb-6.2.a" \
+            LIBS="-lsynchronization -lgmp" \
             LDFLAGS="-static-libgcc -static-libstdc++" \
             || (cat config.log; false)
 
@@ -207,7 +208,7 @@ jobs:
             # A lost/truncated evidence log is not a successful build attempt.
             if (( statuses[1] != 0 )); then exit "${statuses[1]}"; fi
           }
-          run_make parallel 2
+          run_make parallel 4
           if (( make_status != 0 )); then
             # One incremental serial replay ONLY for the observed driver-init error.
             # No clean/reconfigure/flag changes: reuse the same objects and archives.
