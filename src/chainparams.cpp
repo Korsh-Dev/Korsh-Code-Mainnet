@@ -217,8 +217,8 @@ public:
         consensus.nKSHv040SuperblockCycle = 10800;
         consensus.WithdrawalsHeight = 999999999;
         consensus.nKSHv005ForkHeight = 999999999; // v0.0.5 retarget/sporks intentionally DISABLED on mainnet (never activates)
-        consensus.nMultiAlgoForkHeight = 999999999; // Multi-Algo PoW disabled on mainnet
-        consensus.nMultiAlgoInitialBits = {0, 0x1d00ffff, 0x1d00ffff}; // Safe initial diff floor for SHA-256d and X11 on mainnet
+        consensus.nMultiAlgoForkHeight = 120500; // Multi-Algo PoW (YesPower + SHA-256d + X11) activates ~4 days after height 114696
+        consensus.nMultiAlgoInitialBits = {0, 0x1c0fffff, 0x1d00ffff}; // Safe initial diff floor for SHA-256d (~diff 16) and X11 (diff 1) on mainnet
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = uint256S("00ffffffff000000000000000000000000000000000000000000000000000000");
         consensus.nPowTargetTimespan = 60 * 60;

@@ -299,6 +299,15 @@ static RPCHelpMan generatetoaddress()
     const CTxMemPool& mempool = EnsureMemPool(node);
     ChainstateManager& chainman = EnsureChainman(node);
 
+    {
+        LOCK(cs_main);
+        const int next_height = chainman.ActiveChain().Height() + 1;
+        const int fork_height = Params().GetConsensus().nMultiAlgoForkHeight;
+        if (nAlgo != ALGO_YESPOWER && next_height < fork_height) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Multi-Algo PoW (%s) is not active yet; activates at height %d", GetAlgoName(nAlgo), fork_height));
+        }
+    }
+
     CScript coinbase_script = GetScriptForDestination(destination);
 
     return generateBlocks(chainman, node, mempool, coinbase_script, num_blocks, max_tries, nAlgo);
@@ -816,6 +825,9 @@ static RPCHelpMan getblocktemplate()
     }
 
     const Consensus::Params& consensusParams = Params().GetConsensus();
+    if (nAlgo != ALGO_YESPOWER && active_chain.Height() + 1 < consensusParams.nMultiAlgoForkHeight) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Multi-Algo PoW (%s) is not active yet; activates at height %d", GetAlgoName(nAlgo), consensusParams.nMultiAlgoForkHeight));
+    }
 
     // Update block
     static CBlockIndex* pindexPrev;

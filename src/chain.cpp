@@ -140,7 +140,19 @@ arith_uint256 GetBlockProof(const CBlockIndex& block)
     // as it's too large for an arith_uint256. However, as 2**256 is at least as large
     // as bnTarget+1, it is equal to ((2**256 - bnTarget - 1) / (bnTarget+1)) + 1,
     // or ~bnTarget / (bnTarget+1) + 1.
-    return (~bnTarget / (bnTarget + 1)) + 1;
+    arith_uint256 raw_proof = (~bnTarget / (bnTarget + 1)) + 1;
+    // Normalize Multi-Algo block proof relative to YesPower so high-hashrate ASIC algos
+    // cannot trivially outweigh YesPower chainwork. Pre-fork / YesPower blocks are unchanged.
+    const int algo = GetAlgo(block.nVersion);
+    if (algo == ALGO_SHA256D) {
+        arith_uint256 scaled = raw_proof >> 20;
+        return (scaled > 0) ? scaled : arith_uint256(1);
+    }
+    if (algo == ALGO_X11) {
+        arith_uint256 scaled = raw_proof >> 10;
+        return (scaled > 0) ? scaled : arith_uint256(1);
+    }
+    return raw_proof;
 }
 
 int64_t GetBlockProofEquivalentTime(const CBlockIndex& to, const CBlockIndex& from, const CBlockIndex& tip, const Consensus::Params& params)

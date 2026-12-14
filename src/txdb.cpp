@@ -453,7 +453,7 @@ bool CBlockTreeDB::LoadBlockIndexGuts(const Consensus::Params& consensusParams, 
                 pindexNew->nStatus        = diskindex.nStatus;
                 pindexNew->nTx            = diskindex.nTx;
 
-                const int algo = (consensusParams.nMultiAlgoForkHeight < 999999999) ? GetAlgo(pindexNew->nVersion) : ALGO_YESPOWER;
+                const int algo = (pindexNew->nHeight >= consensusParams.nMultiAlgoForkHeight) ? GetAlgo(pindexNew->nVersion) : ALGO_YESPOWER;
                 if (algo >= NUM_ALGOS || !CheckProofOfWork(pindexNew->GetBlockHeader().GetPoWHash(algo), pindexNew->nBits, consensusParams)) {
                     return error("%s: CheckProofOfWork failed: %s", __func__, pindexNew->ToString());
                 }

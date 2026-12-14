@@ -4122,14 +4122,14 @@ static bool CheckBlockHeader(const CBlockHeader& block, const uint256& hash, Blo
     // Check proof of work matches claimed amount
     if (fCheckPOW) {
         const int algo = GetAlgo(block.nVersion);
-        if (consensusParams.nMultiAlgoForkHeight < 999999999 && algo >= NUM_ALGOS) {
-            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo", "unknown pow algo");
-        }
-        const uint256 powHash = (consensusParams.nMultiAlgoForkHeight < 999999999 && algo != ALGO_YESPOWER)
-            ? block.GetPoWHash(algo)
-            : hash;
-        if (!CheckProofOfWork(powHash, block.nBits, consensusParams)) {
-            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
+        const bool yespower_ok = CheckProofOfWork(hash, block.nBits, consensusParams);
+        if (!yespower_ok) {
+            if (consensusParams.nMultiAlgoForkHeight >= 999999999 || algo == ALGO_YESPOWER || algo >= NUM_ALGOS) {
+                return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
+            }
+            if (!CheckProofOfWork(block.GetPoWHash(algo), block.nBits, consensusParams)) {
+                return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "proof of work failed");
+            }
         }
     }
 
@@ -4227,21 +4227,28 @@ bool CheckBlock(const CBlock& block, BlockValidationState& state, const Consensu
  *  in ConnectBlock().
  *  Note that -reindex-chainstate skips the validation that happens here!
  */
-static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidationState& state, BlockManager& blockman, const ChainstateManager& chainman, const CBlockIndex* pindexPrev, int64_t nAdjustedTime) EXCLUSIVE_LOCKS_REQUIRED(::cs_main)
+static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidationState& state, BlockManager& blockman, const ChainstateManager& chainman, const CBlockIndex* pindexPrev, int64_t nAdjustedTime, bool fCheckPOW = true) EXCLUSIVE_LOCKS_REQUIRED(::cs_main)
 {
     AssertLockHeld(::cs_main);
     assert(pindexPrev != nullptr);
     const int nHeight = pindexPrev->nHeight + 1;
 
-    // Check Multi-Algo fork rules
+    // Check Multi-Algo fork rules (height-contextual, safe for pre-fork IBD)
     const auto& consensusParams = chainman.GetConsensus();
     if (consensusParams.nMultiAlgoForkHeight < 999999999) {
         const int algo = GetAlgo(block.nVersion);
-        if (nHeight < consensusParams.nMultiAlgoForkHeight && algo != ALGO_YESPOWER) {
-            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo-pre-fork", "multi-algo block before fork");
-        }
-        if (nHeight >= consensusParams.nMultiAlgoForkHeight && algo >= NUM_ALGOS) {
-            return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo", "unknown pow algo");
+        if (nHeight < consensusParams.nMultiAlgoForkHeight) {
+            // Pre-fork blocks must satisfy YesPower PoW regardless of any historical version bits
+            if (fCheckPOW && !CheckProofOfWork(block.GetHash(), block.nBits, consensusParams)) {
+                return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "pre-fork yespower proof of work failed");
+            }
+        } else {
+            if (algo >= NUM_ALGOS) {
+                return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "bad-algo", "unknown pow algo");
+            }
+            if (fCheckPOW && !CheckProofOfWork(block.GetPoWHash(algo), block.nBits, consensusParams)) {
+                return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "post-fork proof of work failed");
+            }
         }
     }
 
@@ -4712,7 +4719,7 @@ bool TestBlockValidity(BlockValidationState& state,
     auto dbTx = evoDb.BeginTransaction();
 
     // NOTE: CheckBlockHeader is called by CheckBlock
-    if (!ContextualCheckBlockHeader(block, state, chainstate.m_blockman, chainstate.m_chainman, pindexPrev, GetAdjustedTime()))
+    if (!ContextualCheckBlockHeader(block, state, chainstate.m_blockman, chainstate.m_chainman, pindexPrev, GetAdjustedTime(), fCheckPOW))
         return error("%s: Consensus::ContextualCheckBlockHeader: %s", __func__, state.ToString());
     if (!CheckBlock(block, state, chainparams.GetConsensus(), fCheckPOW, fCheckMerkleRoot))
         return error("%s: Consensus::CheckBlock: %s", __func__, state.ToString());

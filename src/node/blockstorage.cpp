@@ -763,10 +763,12 @@ bool ReadBlockFromDisk(CBlock& block, const FlatFilePos& pos, const Consensus::P
         return error("%s: Deserialize or I/O error - %s at %s", __func__, e.what(), pos.ToString());
     }
 
-    // Check the header
-    const int algo = (consensusParams.nMultiAlgoForkHeight < 999999999) ? GetAlgo(block.nVersion) : ALGO_YESPOWER;
-    if (algo >= NUM_ALGOS || !CheckProofOfWork(block.GetPoWHash(algo), block.nBits, consensusParams)) {
-        return error("ReadBlockFromDisk: Errors in block header at %s", pos.ToString());
+    // Check the header (accept YesPower pre-fork or valid Multi-Algo PoW post-fork)
+    if (!CheckProofOfWork(block.GetHash(), block.nBits, consensusParams)) {
+        const int algo = (consensusParams.nMultiAlgoForkHeight < 999999999) ? GetAlgo(block.nVersion) : ALGO_YESPOWER;
+        if (algo == ALGO_YESPOWER || algo >= NUM_ALGOS || !CheckProofOfWork(block.GetPoWHash(algo), block.nBits, consensusParams)) {
+            return error("ReadBlockFromDisk: Errors in block header at %s", pos.ToString());
+        }
     }
 
     return true;
