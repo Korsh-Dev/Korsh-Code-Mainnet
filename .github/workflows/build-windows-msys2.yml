@@ -127,7 +127,7 @@ jobs:
             --disable-maintainer-mode \
             --disable-dependency-tracking \
             BDB_LIBS="/mingw64/lib/libdb_cxx-6.2.a /mingw64/lib/libdb-6.2.a" \
-            LIBS="-lsynchronization -lgmp" \
+            LIBS="-lsynchronization /mingw64/lib/libgmp.dll.a" \
             LDFLAGS="-static-libgcc -static-libstdc++" \
             || (cat config.log; false)
 
