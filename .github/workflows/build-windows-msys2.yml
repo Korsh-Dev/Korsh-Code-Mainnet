@@ -46,6 +46,7 @@ jobs:
             mingw-w64-x86_64-boost
             mingw-w64-x86_64-db
             mingw-w64-x86_64-openssl
+            mingw-w64-x86_64-libsodium
             mingw-w64-x86_64-libevent
             mingw-w64-x86_64-sqlite3
             mingw-w64-x86_64-miniupnpc
@@ -83,7 +84,7 @@ jobs:
           # (#include_next <stdlib.h>). Keep pkg-config from emitting it.
           export PKG_CONFIG_SYSTEM_INCLUDE_PATH=/mingw64/include
           pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-qt6-tools || true
-          LRELEASE_BIN=$(command -v lrelease-qt5 || command -v lrelease || find /mingw64 /ucrt64 -name 'lrelease*.exe' 2>/dev/null | head -1 || true)
+          LRELEASE_BIN=$(command -v lrelease-qt5 || command -v lrelease || find /mingw64 /ucrt64 \( -name 'lrelease-qt6.exe' -o -name 'lrelease.exe' \) 2>/dev/null | head -1 || true)
           if [ -z "$LRELEASE_BIN" ]; then
             cat > /tmp/lrelease-stub.sh <<'EOF'
           #!/usr/bin/env bash
