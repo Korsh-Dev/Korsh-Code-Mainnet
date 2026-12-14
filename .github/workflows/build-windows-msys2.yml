@@ -199,7 +199,7 @@ jobs:
             local label=$1 jobs=$2
             snapshot "before-$label"
             set +e
-            make -C src -j"$jobs" V=1 "${targets[@]}" 2>&1 | tee "$diagnostics/$label.log"
+            make -C src -j"$jobs" V=1 LIBTOOL_APP_LDFLAGS="" "${targets[@]}" 2>&1 | tee "$diagnostics/$label.log"
             statuses=("${PIPESTATUS[@]}")
             set -e
             make_status=${statuses[0]}
