@@ -162,25 +162,60 @@ unsigned int DarkGravityWaveMultiAlgo(const CBlockIndex* pindexLast, int algo, c
         pindex = pindex->pprev;
     }
 
+    arith_uint256 bnNew;
     if (nCountBlocks < nPastBlocks || !pindexNewest || !pindexOldest || nTargetTimespan <= 0) {
         if (params.nMultiAlgoInitialBits[algo] != 0) {
-            return params.nMultiAlgoInitialBits[algo];
+            bnNew.SetCompact(params.nMultiAlgoInitialBits[algo]);
+        } else {
+            return bnPowLimit.GetCompact();
         }
-        return bnPowLimit.GetCompact();
+    } else {
+        bnNew = bnPastTargetAvg;
+        int64_t nActualTimespan = pindexNewest->GetBlockTime() - pindexOldest->GetBlockTime();
+
+        if (nActualTimespan < nTargetTimespan / 3) {
+            nActualTimespan = nTargetTimespan / 3;
+        }
+        if (nActualTimespan > nTargetTimespan * 3) {
+            nActualTimespan = nTargetTimespan * 3;
+        }
+
+        bnNew *= nActualTimespan;
+        bnNew /= nTargetTimespan;
     }
 
-    arith_uint256 bnNew(bnPastTargetAvg);
-    int64_t nActualTimespan = pindexNewest->GetBlockTime() - pindexOldest->GetBlockTime();
+    // Korsh v0.1.0 Sovereign L1: MTP-based Multi-Algo Inactivity Time-Decay (anti-hit-and-run & anti-timestamp-spoofing)
+    // Applies equally to YesPower, SHA-256d, and X11 once nNextHeight >= nMultiAlgoMaxConsecutiveHeight (152000 on mainnet).
+    const int nNextHeight = pindexLast->nHeight + 1;
+    if (nNextHeight >= params.nMultiAlgoMaxConsecutiveHeight &&
+        pindexNewest != nullptr &&
+        params.nMultiAlgoDecayGraceSeconds > 0 &&
+        params.nMultiAlgoDecayHalvingSeconds > 0) {
+        const int64_t nIdleSeconds = pindexLast->GetMedianTimePast() - pindexNewest->GetMedianTimePast();
+        if (nIdleSeconds > params.nMultiAlgoDecayGraceSeconds) {
+            const int64_t nOverdue = nIdleSeconds - params.nMultiAlgoDecayGraceSeconds;
+            const int64_t nFullSteps = nOverdue / params.nMultiAlgoDecayHalvingSeconds;
+            const int64_t nRemSec = nOverdue % params.nMultiAlgoDecayHalvingSeconds;
 
-    if (nActualTimespan < nTargetTimespan / 3) {
-        nActualTimespan = nTargetTimespan / 3;
+            for (int64_t step = 0; step < nFullSteps && bnNew < bnPowLimit; ++step) {
+                if (bnNew > (bnPowLimit >> 1)) {
+                    bnNew = bnPowLimit;
+                    break;
+                }
+                bnNew <<= 1;
+            }
+            if (bnNew < bnPowLimit && nRemSec > 0) {
+                const arith_uint256 bnDelta =
+                    (bnNew / static_cast<uint32_t>(params.nMultiAlgoDecayHalvingSeconds)) *
+                    static_cast<uint32_t>(nRemSec);
+                if (bnPowLimit - bnNew <= bnDelta) {
+                    bnNew = bnPowLimit;
+                } else {
+                    bnNew += bnDelta;
+                }
+            }
+        }
     }
-    if (nActualTimespan > nTargetTimespan * 3) {
-        nActualTimespan = nTargetTimespan * 3;
-    }
-
-    bnNew *= nActualTimespan;
-    bnNew /= nTargetTimespan;
 
     if (bnNew > bnPowLimit) {
         bnNew = bnPowLimit;

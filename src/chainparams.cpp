@@ -219,9 +219,11 @@ public:
         consensus.nKSHv005ForkHeight = 999999999; // v0.0.5 retarget/sporks intentionally DISABLED on mainnet (never activates)
         consensus.nMultiAlgoForkHeight = 120500; // Multi-Algo PoW (YesPower + SHA-256d + X11) activates ~4 days after height 114696
         consensus.nMultiAlgoInitialBits = {0, 0x1c0fffff, 0x1d00ffff};
-        consensus.nMultiAlgoMaxConsecutiveHeight = 999999999; // Mainnet activation height TBD after regtest/testnet sign-off
+        consensus.nMultiAlgoMaxConsecutiveHeight = 152000; // Korsh v0.1.0 Sovereign L1 Hard Fork (Anti-51% + Time-Decay)
         consensus.nMultiAlgoMaxConsecutiveBlocks = 3;
-        consensus.nMultiAlgoEscapeValveSeconds = 900; // Safe initial diff floor for SHA-256d (~diff 16) and X11 (diff 1) on mainnet
+        consensus.nMultiAlgoEscapeValveSeconds = 900;
+        consensus.nMultiAlgoDecayGraceSeconds = 600;
+        consensus.nMultiAlgoDecayHalvingSeconds = 300; // Safe initial diff floor for SHA-256d (~diff 16) and X11 (diff 1) on mainnet
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = uint256S("00ffffffff000000000000000000000000000000000000000000000000000000");
         consensus.nPowTargetTimespan = 60 * 60;
@@ -404,6 +406,8 @@ public:
         consensus.nMultiAlgoMaxConsecutiveHeight = 10;
         consensus.nMultiAlgoMaxConsecutiveBlocks = 3;
         consensus.nMultiAlgoEscapeValveSeconds = 900;
+        consensus.nMultiAlgoDecayGraceSeconds = 600;
+        consensus.nMultiAlgoDecayHalvingSeconds = 300;
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = uint256S("00ffffffff000000000000000000000000000000000000000000000000000000");
         consensus.nPowTargetTimespan = 60 * 60;
@@ -823,6 +827,8 @@ public:
         consensus.nMultiAlgoMaxConsecutiveHeight = 20;
         consensus.nMultiAlgoMaxConsecutiveBlocks = 3;
         consensus.nMultiAlgoEscapeValveSeconds = 900;
+        consensus.nMultiAlgoDecayGraceSeconds = 600;
+        consensus.nMultiAlgoDecayHalvingSeconds = 300;
         consensus.MinBIP9WarningHeight = 0;
         consensus.powLimit = uint256S("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"); // ~uint256(0) >> 1
         consensus.nPowTargetTimespan = 60 * 60; // Korsh: 1 hour (match mainnet)

@@ -182,7 +182,19 @@ def main():
         rpc(datadir, "generatetoaddress", 1, addr, 1000000, "x11")
         print("[PILLAR 1] Chain-Halt Escape Valve (T=900s) -> 4th x11 emergency block ACCEPTED!")
 
-        print("\n=== ALL SOVEREIGN L1 REGTEST CHECKS PASSED (PILLARS 1, 2, 3) ===")
+        # ── PHASE B · TIME-DECAY: X11 Inactivity While YesPower/SHA-256d Keep Mining ──
+        # Keep X11 idle for 18 blocks (18 * 60s = 1080s > 600s grace + 300s halving) while YesPower/SHA-256d mine
+        for j in range(18):
+            now_t += 60
+            rpc(datadir, "setmocktime", now_t)
+            rpc(datadir, "generatetoaddress", 1, addr, 1000000, "yespower" if j % 2 == 0 else "sha256d")
+        now_t += 60
+        rpc(datadir, "setmocktime", now_t)
+        x11_recovered = rpc(datadir, "generatetoaddress", 1, addr, 1000000, "x11")
+        assert len(x11_recovered) == 1
+        print("[TIME-DECAY] X11 resumed cleanly after 1080s idle while YesPower/SHA-256d mined 18 blocks")
+
+        print("\n=== ALL SOVEREIGN L1 REGTEST CHECKS PASSED (PILLARS 1, 2, 3 + TIME-DECAY) ===")
     finally:
         if proc is not None:
             try:

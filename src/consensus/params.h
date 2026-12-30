@@ -184,6 +184,10 @@ struct Params {
     int nMultiAlgoMaxConsecutiveBlocks{3};
     /** Chain-Halt Escape Valve: seconds without another algo before lifting cap for 1 emergency block (T = 900s) */
     int64_t nMultiAlgoEscapeValveSeconds{900};
+    /** Multi-Algo Time-Decay: inactivity grace period (MTP) before difficulty decay begins (600s = 10 min) */
+    int64_t nMultiAlgoDecayGraceSeconds{600};
+    /** Multi-Algo Time-Decay: difficulty halving (2x target) interval after grace period (300s = 5 min) */
+    int64_t nMultiAlgoDecayHalvingSeconds{300};
     /** Block height at which WITHDRAWALS (Deployment of quorum fix and higher limits for withdrawals) becomes active */
     int WithdrawalsHeight;
     /** Don't warn about unknown BIP 9 activations below this height.

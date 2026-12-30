@@ -342,4 +342,92 @@ BOOST_AUTO_TEST_CASE(multialgo_fork_transition_continuity)
     BOOST_CHECK_EQUAL(GetNextWorkRequired(&blocks[24], &forkX11, params), 0x1d00ffffU);
 }
 
+
+BOOST_AUTO_TEST_CASE(multialgo_inactivity_time_decay_x11_hit_and_run)
+{
+    const auto chainParams = CreateChainParams(*m_node.args, CBaseChainParams::TESTNET);
+    Consensus::Params params = chainParams->GetConsensus();
+    params.nMultiAlgoForkHeight = 1;
+    params.nMultiAlgoMaxConsecutiveHeight = 30;
+    params.nMultiAlgoDecayGraceSeconds = 600;
+    params.nMultiAlgoDecayHalvingSeconds = 300;
+    params.fPowNoRetargeting = false;
+
+    const arith_uint256 bnPowLimit = UintToArith256(params.powLimit);
+
+    // 1) Simulate an X11 hit-and-run spike: 25 X11 blocks mined with tight target 0x1b0ffff0 (high diff)
+    // followed by other algos (YesPower & SHA-256d) continuing to mine 1 block every 60s while X11 goes idle.
+    std::vector<CBlockIndex> blocks(100);
+    const unsigned int highDiffBits = 0x1b0ffff0;
+    for (int i = 0; i <= 25; ++i) {
+        blocks[i].nHeight = i;
+        blocks[i].pprev = (i == 0) ? nullptr : &blocks[i - 1];
+        blocks[i].nTime = 1700000000 + i * 60;
+        blocks[i].nVersion = 0x20000000;
+        if (i >= 1) SetAlgo(blocks[i].nVersion, ALGO_X11);
+        blocks[i].nBits = highDiffBits;
+    }
+
+    // Add 35 blocks of YesPower/SHA-256d (1 block / 60s -> 2100s elapsed while X11 is idle)
+    for (int i = 26; i <= 60; ++i) {
+        blocks[i].nHeight = i;
+        blocks[i].pprev = &blocks[i - 1];
+        blocks[i].nTime = 1700000000 + i * 60;
+        blocks[i].nVersion = 0x20000000;
+        SetAlgo(blocks[i].nVersion, (i % 2 == 0) ? ALGO_YESPOWER : ALGO_SHA256D);
+        blocks[i].nBits = 0x1e0ffff0;
+    }
+
+    CBlockHeader nextX11;
+    nextX11.nVersion = 0x20000000;
+    SetAlgo(nextX11.nVersion, ALGO_X11);
+
+    // At height 35 (10 blocks = 600s idle -> exactly at grace boundary, NO decay yet)
+    nextX11.nTime = blocks[35].nTime + 60;
+    const unsigned int bitsAt600s = GetNextWorkRequired(&blocks[35], &nextX11, params);
+    const arith_uint256 targetBase = arith_uint256().SetCompact(bitsAt600s);
+
+    // At height 40 (15 blocks = 900s idle -> 300s overdue = 1 halving -> target MUST be ~2x, diff halved)
+    nextX11.nTime = blocks[40].nTime + 60;
+    const unsigned int bitsAt900s = GetNextWorkRequired(&blocks[40], &nextX11, params);
+    const arith_uint256 target900 = arith_uint256().SetCompact(bitsAt900s);
+    BOOST_CHECK(target900 > targetBase);
+    BOOST_CHECK(target900 >= (targetBase * 19) / 10 && target900 <= (targetBase * 21) / 10);
+
+    // At height 45 (20 blocks = 1200s idle -> 600s overdue = 2 halvings -> target MUST be ~4x)
+    nextX11.nTime = blocks[45].nTime + 60;
+    const unsigned int bitsAt1200s = GetNextWorkRequired(&blocks[45], &nextX11, params);
+    const arith_uint256 target1200 = arith_uint256().SetCompact(bitsAt1200s);
+    BOOST_CHECK(target1200 >= (targetBase * 38) / 10 && target1200 <= (targetBase * 42) / 10);
+
+    // Extreme inactivity: push timestamp way forward -> MUST cap cleanly at powLimit with zero overflow
+    // Build 11 blocks at +30d so MTP advances +30d
+    std::vector<CBlockIndex> extBlocks(12);
+    for (int j = 0; j < 12; ++j) {
+        extBlocks[j].nHeight = 61 + j;
+        extBlocks[j].pprev = (j == 0) ? &blocks[60] : &extBlocks[j - 1];
+        extBlocks[j].nTime = blocks[60].nTime + 86400 * 30 + j * 60;
+        extBlocks[j].nVersion = 0x20000000;
+        SetAlgo(extBlocks[j].nVersion, ALGO_YESPOWER);
+        extBlocks[j].nBits = 0x1e0ffff0;
+    }
+    nextX11.nTime = extBlocks[11].nTime + 60;
+    const unsigned int bitsExtreme = GetNextWorkRequired(&extBlocks[11], &nextX11, params);
+    BOOST_CHECK_EQUAL(bitsExtreme, bnPowLimit.GetCompact());
+
+    // Clean recovery: once X11 finds a new block at height 46, idle resets to 0s -> no decay applied
+    CBlockIndex recoveredX11;
+    recoveredX11.nHeight = 46;
+    recoveredX11.pprev = &blocks[45];
+    recoveredX11.nTime = blocks[45].nTime + 60;
+    recoveredX11.nVersion = 0x20000000;
+    SetAlgo(recoveredX11.nVersion, ALGO_X11);
+    recoveredX11.nBits = bitsAt1200s;
+    nextX11.nTime = recoveredX11.nTime + 60;
+    const unsigned int bitsRecovered = GetNextWorkRequired(&recoveredX11, &nextX11, params);
+    BOOST_CHECK(arith_uint256().SetCompact(bitsRecovered) <= bnPowLimit);
+    // Verify idle is 0s so target does NOT double again on next block
+    BOOST_CHECK(arith_uint256().SetCompact(bitsRecovered) < (target1200 * 15) / 10);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
