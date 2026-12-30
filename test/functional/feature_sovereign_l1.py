@@ -50,6 +50,7 @@ def main():
                 "-txindex=1",
                 "-listen=0",
                 "-fallbackfee=0.0001",
+                "-testactivationheight=sovereignl1@20",
                 "-deprecatedrpc=generatetoaddress",
             ],
             stdout=subprocess.DEVNULL,

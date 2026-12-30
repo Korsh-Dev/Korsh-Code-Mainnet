@@ -824,7 +824,7 @@ public:
         consensus.WithdrawalsHeight = 600;
         consensus.nKSHv005ForkHeight = 1;
         consensus.nMultiAlgoForkHeight = 1; // Multi-Algo PoW (X11 + SHA-256d) enabled on regtest
-        consensus.nMultiAlgoMaxConsecutiveHeight = 20;
+        consensus.nMultiAlgoMaxConsecutiveHeight = 999999999; // Sovereign L1 anti-51% + time-decay disabled by default on regtest (override via -testactivationheight=sovereignl1@N)
         consensus.nMultiAlgoMaxConsecutiveBlocks = 3;
         consensus.nMultiAlgoEscapeValveSeconds = 900;
         consensus.nMultiAlgoDecayGraceSeconds = 600;
@@ -1083,6 +1083,8 @@ static void MaybeUpdateHeights(const ArgsManager& args, Consensus::Params& conse
             consensus.nKSHv005ForkHeight = int{height};
         } else if (name == "multialgo") {
             consensus.nMultiAlgoForkHeight = int{height};
+        } else if (name == "sovereignl1") {
+            consensus.nMultiAlgoMaxConsecutiveHeight = int{height};
         } else {
             throw std::runtime_error(strprintf("Invalid name (%s) for -testactivationheight=name@height.", arg));
         }
