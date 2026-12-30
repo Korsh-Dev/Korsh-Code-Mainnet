@@ -1,8 +1,8 @@
 AC_PREREQ([2.69])
 dnl Don't forget to push a corresponding tag when updating any of _CLIENT_VERSION_* numbers
 define(_CLIENT_VERSION_MAJOR, 0)
-define(_CLIENT_VERSION_MINOR, 0)
-define(_CLIENT_VERSION_BUILD, 7)
+define(_CLIENT_VERSION_MINOR, 1)
+define(_CLIENT_VERSION_BUILD, 0)
 define(_CLIENT_VERSION_REVISION, 0)
 define(_CLIENT_VERSION_IS_RELEASE, true)
 define(_CLIENT_VERSION_STRING, m4_if(_CLIENT_VERSION_REVISION, [0],
