@@ -193,8 +193,9 @@ unsigned int DarkGravityWaveMultiAlgo(const CBlockIndex* pindexLast, int algo, c
         params.nMultiAlgoDecayHalvingSeconds > 0) {
         const int64_t nIdleSeconds = pindexLast->GetMedianTimePast() - pindexNewest->GetMedianTimePast();
         if (nIdleSeconds > params.nMultiAlgoDecayGraceSeconds) {
+            if (bnNew == 0) bnNew = bnPowLimit;
             const int64_t nOverdue = nIdleSeconds - params.nMultiAlgoDecayGraceSeconds;
-            const int64_t nFullSteps = nOverdue / params.nMultiAlgoDecayHalvingSeconds;
+            const int64_t nFullSteps = std::min<int64_t>(nOverdue / params.nMultiAlgoDecayHalvingSeconds, 256);
             const int64_t nRemSec = nOverdue % params.nMultiAlgoDecayHalvingSeconds;
 
             for (int64_t step = 0; step < nFullSteps && bnNew < bnPowLimit; ++step) {

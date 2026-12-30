@@ -36,13 +36,14 @@ bool GenerateKeyPair(MLDSA65KeyPair& out)
 
 uint256 ComputePublicKeyCommitment(const std::vector<uint8_t>& pubkey)
 {
+    if (pubkey.size() != MLDSA65_PUBLICKEY_BYTES) {
+        return uint256();
+    }
     uint256 digest;
     CSHA256 hasher;
     static constexpr const char* PREFIX = "KORSH-PQ-COMMIT-V1:";
     hasher.Write(reinterpret_cast<const unsigned char*>(PREFIX), std::strlen(PREFIX));
-    if (!pubkey.empty()) {
-        hasher.Write(pubkey.data(), pubkey.size());
-    }
+    hasher.Write(pubkey.data(), pubkey.size());
     hasher.Finalize(digest.begin());
     return digest;
 }
