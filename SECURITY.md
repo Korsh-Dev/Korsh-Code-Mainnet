@@ -2,20 +2,16 @@
 
 ## Supported Versions
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 23.x    | :white_check_mark: |
-| < 23    | :x:                |
+| Version | Supported | Notes |
+| :--- | :--- | :--- |
+| **0.1.x** (`v0.1.0` Sovereign L1) | :white_check_mark: | Current release — mandatory before Mainnet block `152,000` |
+| `< 0.1.0` (`v0.0.7` and earlier) | :x: | Deprecated at Mainnet block `152,000` |
 
 ## Reporting a Vulnerability
 
-To report security issues send an email to security@korsh.org (not for support).
+Please do **not** open public GitHub issues for consensus, cryptographic, or network security vulnerabilities.
 
-The following keys may be used to communicate sensitive information to developers:
+- **Email:** `security@korsh.org` (security disclosures only, not general support)
+- **GitHub Private Advisory:** https://github.com/Korsh-Dev/Korsh-Code-Mainnet/security/advisories/new
 
-| Name | Fingerprint |
-|------|-------------|
-| UdjinM6 | 3F5D 48C9 F002 93CD 365A 3A98 8359 2BD1 400D 58D9 |
-| Pasta | 2959 0362 EC87 8A81 FD3C 202B 5252 7BED ABE8 7984 |
-
-You can import a key by running the following command with that individual’s fingerprint: `gpg --keyserver hkps://keys.openpgp.org --recv-keys "<fingerprint>"` Ensure that you put quotes around fingerprints containing spaces.
+Include reproduction steps, affected version/commit, and impact assessment so the Korsh Core maintainers can verify and coordinate a patch before public disclosure.
