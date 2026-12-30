@@ -15,7 +15,8 @@ extern "C" {
 #include <crypto/pq/mldsa65/api.h>
 
 // Provide CSPRNG entropy for pq-crystals ML-DSA-65 backed directly by Korsh Core GetStrongRandBytes.
-void randombytes(uint8_t* out, size_t outlen)
+// Namespaced as korsh_pq_randombytes to prevent static-link collisions with libsodium's randombytes().
+void korsh_pq_randombytes(uint8_t* out, size_t outlen)
 {
     GetStrongRandBytes(Span<unsigned char>(out, outlen));
 }

@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-void randombytes(uint8_t *out, size_t outlen);
+/* Namespace Dilithium RNG hook to avoid colliding with libsodium's randombytes() during static linking */
+#define randombytes korsh_pq_randombytes
+void korsh_pq_randombytes(uint8_t *out, size_t outlen);
 
 #endif
