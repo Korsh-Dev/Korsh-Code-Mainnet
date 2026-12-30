@@ -27,10 +27,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up MSYS2 MinGW64
+      - name: Set up MSYS2 UCRT64
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
           install: >-
             base-devel
@@ -41,18 +41,19 @@ jobs:
             make
             pkg-config
             python
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-rust
-            mingw-w64-x86_64-boost
-            mingw-w64-x86_64-db
-            mingw-w64-x86_64-openssl
-            mingw-w64-x86_64-libevent
-            mingw-w64-x86_64-sqlite3
-            mingw-w64-x86_64-miniupnpc
-            mingw-w64-x86_64-qt5-base
-            mingw-w64-x86_64-freetype
-            mingw-w64-x86_64-harfbuzz
-            mingw-w64-x86_64-zstd
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-rust
+            mingw-w64-ucrt-x86_64-boost
+            mingw-w64-ucrt-x86_64-db
+            mingw-w64-ucrt-x86_64-gmp
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-libevent
+            mingw-w64-ucrt-x86_64-sqlite3
+            mingw-w64-ucrt-x86_64-miniupnpc
+            mingw-w64-ucrt-x86_64-qt5-base
+            mingw-w64-ucrt-x86_64-freetype
+            mingw-w64-ucrt-x86_64-harfbuzz
+            mingw-w64-ucrt-x86_64-zstd
 
       - name: Show toolchain
         run: |
@@ -60,8 +61,8 @@ jobs:
           rustc --version
           cargo --version
           pkg-config --modversion libdb_cxx || true
-          pacman -Qi mingw-w64-x86_64-db 2>/dev/null | head -5 || true
-          ls /mingw64/bin/qmake.exe && /mingw64/bin/qmake.exe -v || true
+          pacman -Qi mingw-w64-ucrt-x86_64-db 2>/dev/null | head -5 || true
+          ls /ucrt64/bin/qmake.exe && /ucrt64/bin/qmake.exe -v || true
 
       - name: Resolve package version
         run: |
@@ -77,7 +78,7 @@ jobs:
           echo "ebb65ef6ca439333c2bb41a0c1990587288da07f6c7fd07cb3a18cc18d30ce19  libsodium-1.0.20.tar.gz" | sha256sum -c -
           tar xzf libsodium-1.0.20.tar.gz
           cd libsodium-1.0.20
-          ./configure --prefix=/mingw64 --enable-static --disable-shared
+          ./configure --prefix=/ucrt64 --enable-static --disable-shared
           make -j4
           make install
 
@@ -89,13 +90,13 @@ jobs:
           # Link Berkeley DB 6.2 statically (libdb_cxx-6.2.a + libdb-6.2.a) to stay
           # 100% compatible with existing Windows v0.0.6/v0.0.6.1 wallets, and link
           # against MSYS2 Qt5 shared libraries (bundled into bin/ via windeployqt).
-          export PKG_CONFIG_PATH=/mingw64/lib/pkgconfig
-          # configure turns pkg-config's -I/mingw64/include into
-          # -isystem /mingw64/include, which breaks the GCC C++ headers
+          export PKG_CONFIG_PATH=/ucrt64/lib/pkgconfig
+          # configure turns pkg-config's -I/ucrt64/include into
+          # -isystem /ucrt64/include, which breaks the GCC C++ headers
           # (#include_next <stdlib.h>). Keep pkg-config from emitting it.
-          export PKG_CONFIG_SYSTEM_INCLUDE_PATH=/mingw64/include
+          export PKG_CONFIG_SYSTEM_INCLUDE_PATH=/ucrt64/include
           pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-qt6-tools || true
-          LRELEASE_BIN=$(command -v lrelease-qt5 || command -v lrelease || find /mingw64 /ucrt64 \( -name 'lrelease-qt6.exe' -o -name 'lrelease.exe' \) 2>/dev/null | head -1 || true)
+          LRELEASE_BIN=$(command -v lrelease-qt5 || command -v lrelease || find /ucrt64 \( -name 'lrelease-qt6.exe' -o -name 'lrelease.exe' \) 2>/dev/null | head -1 || true)
           if [ -z "$LRELEASE_BIN" ]; then
             cat > /tmp/lrelease-stub.sh <<'EOF'
           #!/usr/bin/env bash
@@ -112,8 +113,8 @@ jobs:
             LRELEASE_BIN=/tmp/lrelease-stub.sh
           fi
           echo "Using LRELEASE=$LRELEASE_BIN"
-          BDB_CFLAGS="-I/mingw64/include" \
-          BDB_LIBS="/mingw64/lib/libdb_cxx-6.2.a /mingw64/lib/libdb-6.2.a" \
+          BDB_CFLAGS="-I/ucrt64/include" \
+          BDB_LIBS="/ucrt64/lib/libdb_cxx-6.2.a /ucrt64/lib/libdb-6.2.a" \
           LRELEASE="$LRELEASE_BIN" \
           ./configure \
             --disable-bench \
@@ -126,8 +127,8 @@ jobs:
             --with-incompatible-bdb \
             --disable-maintainer-mode \
             --disable-dependency-tracking \
-            BDB_LIBS="/mingw64/lib/libdb_cxx-6.2.a /mingw64/lib/libdb-6.2.a" \
-            LIBS="-lsynchronization /mingw64/lib/libgmp.dll.a" \
+            BDB_LIBS="/ucrt64/lib/libdb_cxx-6.2.a /ucrt64/lib/libdb-6.2.a" \
+            LIBS="-lsynchronization /ucrt64/lib/libgmp.dll.a" \
             LDFLAGS="-static-libgcc -static-libstdc++" \
             || (cat config.log; false)
 
@@ -137,8 +138,8 @@ jobs:
         env:
           ACL_QT_LINKAGE: dynamic
         run: |
-          export PKG_CONFIG_PATH=/mingw64/lib/pkgconfig
-          export PKG_CONFIG_SYSTEM_INCLUDE_PATH=/mingw64/include
+          export PKG_CONFIG_PATH=/ucrt64/lib/pkgconfig
+          export PKG_CONFIG_SYSTEM_INCLUDE_PATH=/ucrt64/include
           fixture_parent=$(cygpath -u "$RUNNER_TEMP")
           bash ci/korsh/test_windows_acl.sh "$fixture_parent" core
 
@@ -148,8 +149,8 @@ jobs:
         env:
           ACL_QT_LINKAGE: dynamic
         run: |
-          export PKG_CONFIG_PATH=/mingw64/lib/pkgconfig
-          export PKG_CONFIG_SYSTEM_INCLUDE_PATH=/mingw64/include
+          export PKG_CONFIG_PATH=/ucrt64/lib/pkgconfig
+          export PKG_CONFIG_SYSTEM_INCLUDE_PATH=/ucrt64/include
           fixture_parent=$(cygpath -u "$RUNNER_TEMP")
           bash ci/korsh/test_windows_acl.sh "$fixture_parent" privileged
 
@@ -255,9 +256,9 @@ jobs:
             file "$exe"
           done
           mkdir -p artifacts/korsh-windows-msys2/bin/platforms artifacts/korsh-windows-msys2/bin/styles artifacts/korsh-windows-msys2/bin/imageformats
-          cp /mingw64/share/qt5/plugins/platforms/qwindows.dll artifacts/korsh-windows-msys2/bin/platforms/
-          cp /mingw64/share/qt5/plugins/styles/qwindowsvistastyle.dll artifacts/korsh-windows-msys2/bin/styles/ 2>/dev/null || true
-          cp /mingw64/share/qt5/plugins/imageformats/*.dll artifacts/korsh-windows-msys2/bin/imageformats/ 2>/dev/null || true
+          cp /ucrt64/share/qt5/plugins/platforms/qwindows.dll artifacts/korsh-windows-msys2/bin/platforms/
+          cp /ucrt64/share/qt5/plugins/styles/qwindowsvistastyle.dll artifacts/korsh-windows-msys2/bin/styles/ 2>/dev/null || true
+          cp /ucrt64/share/qt5/plugins/imageformats/*.dll artifacts/korsh-windows-msys2/bin/imageformats/ 2>/dev/null || true
           cat > artifacts/korsh-windows-msys2/bin/qt.conf <<'EOF'
           [Paths]
           Plugins = .
@@ -270,7 +271,7 @@ jobs:
           from pathlib import Path
 
           bin_dir = Path("artifacts/korsh-windows-msys2/bin")
-          mingw_bin = Path("/mingw64/bin")
+          mingw_bin = Path("/ucrt64/bin")
           bins = sorted(bin_dir.glob("*.exe"))
           if len(bins) != 6:
               raise SystemExit(f"Expected six release executables, found {len(bins)}")
@@ -406,8 +407,12 @@ jobs:
             $walletArgs = @("-regtest", "-datadir=$datadir", "-rpcwallet=release-smoke", "-rpcwait")
             $address = & $cli @walletArgs getnewaddress
             if ($LASTEXITCODE -ne 0 -or -not $address) { throw "Wallet address creation failed" }
-            & $cli @walletArgs generatetoaddress 101 $address | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Regtest mining failed" }
+            $algos = @("yespower", "sha256d", "x11")
+            for ($i = 0; $i -lt 101; $i++) {
+              $algo = $algos[$i % 3]
+              & $cli @walletArgs generatetoaddress 1 $address 1000000 $algo | Out-Null
+              if ($LASTEXITCODE -ne 0) { throw "Regtest Multi-Algo mining failed at block $($i + 1) ($algo)" }
+            }
             $balance = [double](& $cli @walletArgs getbalance)
             if ($LASTEXITCODE -ne 0 -or $balance -le 0) { throw "Wallet balance did not increase after mining" }
             $destination = & $cli @walletArgs getnewaddress
