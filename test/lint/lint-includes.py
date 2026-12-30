@@ -22,6 +22,7 @@ EXCLUDED_DIRS = ["src/leveldb/",
                  "src/dashbls/",
                  "src/immer/",
                  "src/crypto/x11/",
+                 "src/crypto/pq/mldsa65/",
                  "src/sapling/"]
 
 EXPECTED_BOOST_INCLUDES = ["boost/date_time/posix_time/posix_time.hpp",

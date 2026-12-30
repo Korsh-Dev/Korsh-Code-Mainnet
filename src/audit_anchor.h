@@ -2,8 +2,8 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
-#ifndef KORSH_AUDIT_ANCHOR_H
-#define KORSH_AUDIT_ANCHOR_H
+#ifndef BITCOIN_AUDIT_ANCHOR_H
+#define BITCOIN_AUDIT_ANCHOR_H
 
 #include <script/script.h>
 #include <uint256.h>
@@ -47,4 +47,4 @@ bool ParseAuditAnchorScript(const CScript& script, AuditAnchor& anchor_out);
 
 } // namespace korsh
 
-#endif // KORSH_AUDIT_ANCHOR_H
+#endif // BITCOIN_AUDIT_ANCHOR_H

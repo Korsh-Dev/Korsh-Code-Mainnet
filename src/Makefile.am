@@ -171,6 +171,7 @@ BITCOIN_CORE_H = \
   addrman.h \
   addrman_impl.h \
   attributes.h \
+  audit_anchor.h \
   banman.h \
   base58.h \
   batchedlogger.h \
@@ -978,15 +979,29 @@ libbitcoin_common_a_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
 libbitcoin_common_a_SOURCES = \
   audit_anchor.cpp \
   crypto/pq/pq_mldsa65.cpp \
+  crypto/pq/pq_mldsa65.h \
+  crypto/pq/mldsa65/api.h \
+  crypto/pq/mldsa65/config.h \
   crypto/pq/mldsa65/fips202.c \
+  crypto/pq/mldsa65/fips202.h \
   crypto/pq/mldsa65/ntt.c \
+  crypto/pq/mldsa65/ntt.h \
   crypto/pq/mldsa65/packing.c \
+  crypto/pq/mldsa65/packing.h \
+  crypto/pq/mldsa65/params.h \
   crypto/pq/mldsa65/poly.c \
+  crypto/pq/mldsa65/poly.h \
   crypto/pq/mldsa65/polyvec.c \
+  crypto/pq/mldsa65/polyvec.h \
+  crypto/pq/mldsa65/randombytes.h \
   crypto/pq/mldsa65/reduce.c \
+  crypto/pq/mldsa65/reduce.h \
   crypto/pq/mldsa65/rounding.c \
+  crypto/pq/mldsa65/rounding.h \
   crypto/pq/mldsa65/sign.c \
+  crypto/pq/mldsa65/sign.h \
   crypto/pq/mldsa65/symmetric-shake.c \
+  crypto/pq/mldsa65/symmetric.h \
   base58.cpp \
   bech32.cpp \
   chainparams.cpp \

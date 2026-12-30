@@ -17,7 +17,6 @@
 #include <wallet/wallet.h>
 
 #include <algorithm>
-#include <cctype>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -36,7 +35,7 @@ std::string SanitizeWalletFileTag(const std::string& name)
     std::string tag;
     tag.reserve(name.size());
     for (unsigned char c : name) {
-        if (std::isalnum(c) || c == '_' || c == '-') {
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
             tag.push_back(static_cast<char>(c));
         } else {
             tag.push_back('_');

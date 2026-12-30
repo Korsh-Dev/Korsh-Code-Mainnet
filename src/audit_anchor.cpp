@@ -4,8 +4,6 @@
 
 #include <audit_anchor.h>
 
-#include <algorithm>
-#include <cctype>
 #include <cstring>
 
 namespace korsh {
@@ -27,9 +25,15 @@ std::string AuditAnchorTypeToString(AuditAnchorType type)
 
 bool ParseAuditAnchorType(const std::string& str, AuditAnchorType& type_out)
 {
-    std::string lower = str;
-    std::transform(lower.begin(), lower.end(), lower.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    std::string lower;
+    lower.reserve(str.size());
+    for (unsigned char c : str) {
+        if (c >= 'A' && c <= 'Z') {
+            lower.push_back(static_cast<char>(c + ('a' - 'A')));
+        } else {
+            lower.push_back(static_cast<char>(c));
+        }
+    }
 
     if (lower == "por" || lower == "proof_of_reserves" || lower == "1") {
         type_out = AuditAnchorType::PROOF_OF_RESERVES;

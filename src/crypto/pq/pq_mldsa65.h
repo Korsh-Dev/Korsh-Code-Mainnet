@@ -2,8 +2,8 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
-#ifndef KORSH_CRYPTO_PQ_MLDSA65_H
-#define KORSH_CRYPTO_PQ_MLDSA65_H
+#ifndef BITCOIN_CRYPTO_PQ_PQ_MLDSA65_H
+#define BITCOIN_CRYPTO_PQ_PQ_MLDSA65_H
 
 #include <uint256.h>
 
@@ -44,4 +44,4 @@ bool VerifyMessage(const std::vector<uint8_t>& pubkey,
 
 } // namespace korsh::pq
 
-#endif // KORSH_CRYPTO_PQ_MLDSA65_H
+#endif // BITCOIN_CRYPTO_PQ_PQ_MLDSA65_H

@@ -5,7 +5,6 @@ End-to-End Regtest Verification Suite for Korsh Core v0.1.0 Sovereign L1:
 - Phase B (Hard Fork): Pillar 1 (Anti-51% N=3 consecutive algo cap + T=900s Escape Valve)
 """
 import json
-import os
 import shutil
 import subprocess
 import tempfile
