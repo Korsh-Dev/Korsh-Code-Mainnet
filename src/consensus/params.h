@@ -178,6 +178,12 @@ struct Params {
     int nMultiAlgoForkHeight{999999999};
     /** Initial compact target (nBits) per algo for the first 20 post-fork blocks (0 = use powLimit) */
     std::array<unsigned int, 3> nMultiAlgoInitialBits{{0, 0, 0}};
+    /** Block height at which Multi-Algo consecutive-block cap (Anti-51%) activates */
+    int nMultiAlgoMaxConsecutiveHeight{999999999};
+    /** Maximum consecutive blocks allowed by the same PoW algorithm (N = 3) */
+    int nMultiAlgoMaxConsecutiveBlocks{3};
+    /** Chain-Halt Escape Valve: seconds without another algo before lifting cap for 1 emergency block (T = 900s) */
+    int64_t nMultiAlgoEscapeValveSeconds{900};
     /** Block height at which WITHDRAWALS (Deployment of quorum fix and higher limits for withdrawals) becomes active */
     int WithdrawalsHeight;
     /** Don't warn about unknown BIP 9 activations below this height.

@@ -14,6 +14,7 @@ template <typename T>
 class Span;
 
 void RegisterBlockchainRPCCommands(CRPCTable &tableRPC);
+void RegisterAuditRPCCommands(CRPCTable &tableRPC);
 void RegisterFeeRPCCommands(CRPCTable&);
 void RegisterMempoolRPCCommands(CRPCTable&);
 void RegisterMiningRPCCommands(CRPCTable &tableRPC);
@@ -42,6 +43,7 @@ Span<const CRPCCommand> GetWalletMasternodeRPCCommands();
 static inline void RegisterAllCoreRPCCommands(CRPCTable &t)
 {
     RegisterBlockchainRPCCommands(t);
+    RegisterAuditRPCCommands(t);
     RegisterFeeRPCCommands(t);
     RegisterMempoolRPCCommands(t);
     RegisterMiningRPCCommands(t);

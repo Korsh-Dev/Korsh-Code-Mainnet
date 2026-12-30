@@ -50,6 +50,8 @@ static const CRPCConvertParam vRPCConvertParams[] =
     { "sendtoaddress", 9, "avoid_reuse" },
     { "sendtoaddress", 10, "fee_rate"},
     { "sendtoaddress", 11, "verbose"},
+    { "createauditanchor", 2, "sequence" },
+    { "commitpqidentity", 1, "sequence" },
     { "sendtoshieldaddress", 1, "amount" },
     { "sendtoshieldaddress", 2, "minconf" },
     { "sendtoshieldaddress", 3, "fee" },

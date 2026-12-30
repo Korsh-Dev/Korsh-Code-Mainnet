@@ -4249,6 +4249,31 @@ static bool ContextualCheckBlockHeader(const CBlockHeader& block, BlockValidatio
             if (fCheckPOW && !CheckProofOfWork(block.GetPoWHash(algo), block.nBits, consensusParams)) {
                 return state.Invalid(BlockValidationResult::BLOCK_INVALID_HEADER, "high-hash", "post-fork proof of work failed");
             }
+            // Pillar 1: Mandatory Multi-Algo Cooperation (Anti-51% consecutive-block cap + 900s Escape Valve)
+            if (nHeight >= consensusParams.nMultiAlgoMaxConsecutiveHeight &&
+                consensusParams.nMultiAlgoMaxConsecutiveBlocks > 0) {
+                int consecutive = 0;
+                const CBlockIndex* pwalk = pindexPrev;
+                while (pwalk && pwalk->nHeight >= consensusParams.nMultiAlgoForkHeight &&
+                       consecutive < consensusParams.nMultiAlgoMaxConsecutiveBlocks) {
+                    if (GetAlgo(pwalk->nVersion) != algo) break;
+                    ++consecutive;
+                    pwalk = pwalk->pprev;
+                }
+                if (consecutive >= consensusParams.nMultiAlgoMaxConsecutiveBlocks) {
+                    const int64_t elapsed = block.GetBlockTime() - pindexPrev->GetBlockTime();
+                    const int64_t mtp_elapsed = block.GetBlockTime() - pindexPrev->GetMedianTimePast();
+                    if (elapsed < consensusParams.nMultiAlgoEscapeValveSeconds ||
+                        mtp_elapsed < consensusParams.nMultiAlgoEscapeValveSeconds) {
+                        return state.Invalid(
+                            BlockValidationResult::BLOCK_INVALID_HEADER,
+                            "bad-algo-consecutive",
+                            strprintf("algo %d exceeded max %d consecutive blocks (escape valve requires %ds)",
+                                      algo, consensusParams.nMultiAlgoMaxConsecutiveBlocks,
+                                      consensusParams.nMultiAlgoEscapeValveSeconds));
+                    }
+                }
+            }
         }
     }
 

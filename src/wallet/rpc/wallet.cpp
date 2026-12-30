@@ -1183,6 +1183,12 @@ RPCHelpMan exportsaplingkey();
 RPCHelpMan exportsaplingviewingkey();
 RPCHelpMan importsaplingkey();
 
+RPCHelpMan createauditanchor();
+RPCHelpMan getnewpqkey();
+RPCHelpMan listpqkeys();
+RPCHelpMan signpqmessage();
+RPCHelpMan commitpqidentity();
+
 Span<const CRPCCommand> GetWalletRPCCommands()
 {
     static const CRPCCommand commands[]{
@@ -1201,6 +1207,11 @@ Span<const CRPCCommand> GetWalletRPCCommands()
         {"wallet", &getaddressinfo},
         {"wallet", &getbalance},
         {"wallet", &getnewaddress},
+        {"wallet", &createauditanchor},
+        {"wallet", &getnewpqkey},
+        {"wallet", &listpqkeys},
+        {"wallet", &signpqmessage},
+        {"wallet", &commitpqidentity},
         {"wallet", &getnewshieldaddress},
         {"wallet", &getshieldbalance},
         {"wallet", &getrawchangeaddress},

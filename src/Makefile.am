@@ -623,6 +623,7 @@ libbitcoin_node_a_SOURCES = \
   policy/settings.cpp \
   pow.cpp \
   rest.cpp \
+  rpc/audit.cpp \
   rpc/blockchain.cpp \
   rpc/coinjoin.cpp \
   rpc/evo.cpp \
@@ -711,6 +712,7 @@ libbitcoin_wallet_a_SOURCES = \
   wallet/rpc/coins.cpp \
   wallet/rpc/encrypt.cpp \
   wallet/rpc/shield.cpp \
+  wallet/rpc/sovereign.cpp \
   wallet/rpc/spend.cpp \
   wallet/rpc/signmessage.cpp \
   wallet/rpc/transactions.cpp \
@@ -974,6 +976,17 @@ libbitcoin_consensus_a_SOURCES = \
 libbitcoin_common_a_CPPFLAGS = $(AM_CPPFLAGS) $(BITCOIN_INCLUDES) $(BOOST_CPPFLAGS)
 libbitcoin_common_a_CXXFLAGS = $(AM_CXXFLAGS) $(PIE_FLAGS)
 libbitcoin_common_a_SOURCES = \
+  audit_anchor.cpp \
+  crypto/pq/pq_mldsa65.cpp \
+  crypto/pq/mldsa65/fips202.c \
+  crypto/pq/mldsa65/ntt.c \
+  crypto/pq/mldsa65/packing.c \
+  crypto/pq/mldsa65/poly.c \
+  crypto/pq/mldsa65/polyvec.c \
+  crypto/pq/mldsa65/reduce.c \
+  crypto/pq/mldsa65/rounding.c \
+  crypto/pq/mldsa65/sign.c \
+  crypto/pq/mldsa65/symmetric-shake.c \
   base58.cpp \
   bech32.cpp \
   chainparams.cpp \
