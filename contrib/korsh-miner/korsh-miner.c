@@ -24,6 +24,7 @@
 #ifndef _WIN32
 #include <unistd.h>
 #include <sched.h>
+#include <sys/resource.h>
 #endif
 
 /* ---- Windows port (compiled out on POSIX builds; Linux behaviour unchanged) ---- */
@@ -61,6 +62,36 @@ static int korsh_yespower_hash2(const uint8_t *a, const uint8_t *b, uint8_t *oa,
 #else
 #include "korsh-yp2.h"
 #endif
+#include "korsh-sha256d.h"
+#include "korsh-x11.h"
+
+enum { KORSH_ALGO_YESPOWER = 0, KORSH_ALGO_SHA256D = 1, KORSH_ALGO_X11 = 2 };
+static int g_algo = KORSH_ALGO_YESPOWER;
+static int g_stats_interval = 5;
+static int g_diff1_explicit = 0;
+
+static const char *algo_name(int a)
+{
+    if (a == KORSH_ALGO_SHA256D) return "sha256d";
+    if (a == KORSH_ALGO_X11) return "x11";
+    return "yespower";
+}
+
+static void apply_process_priority(const char *prio)
+{
+    if (!prio || !strcmp(prio, "normal")) return;
+#ifdef _WIN32
+    DWORD cls = NORMAL_PRIORITY_CLASS;
+    if (!strcmp(prio, "low")) cls = BELOW_NORMAL_PRIORITY_CLASS;
+    else if (!strcmp(prio, "high")) cls = HIGH_PRIORITY_CLASS;
+    SetPriorityClass(GetCurrentProcess(), cls);
+#else
+    int nicev = 0;
+    if (!strcmp(prio, "low")) nicev = 10;
+    else if (!strcmp(prio, "high")) nicev = -5;
+    (void)setpriority(PRIO_PROCESS, 0, nicev);
+#endif
+}
 
 #define TEMPLATE_MAX_AGE 30 /* seconds before the template is refreshed */
 #define TIP_CHECK_EVERY 2   /* seconds between best-block checks */
@@ -253,6 +284,15 @@ static int le_leq(const uint8_t *h, const uint8_t *t)
     return 1;
 }
 
+static inline int le_leq_fast(const uint8_t *h, const uint8_t *t, uint64_t t_hi)
+{
+    uint64_t h_hi;
+    memcpy(&h_hi, h + 24, 8);
+    if (h_hi > t_hi) return 0;
+    if (h_hi < t_hi) return 1;
+    return le_leq(h, t);
+}
+
 /* 1 = reference kernel, one hash at a time; 2 = interleaved kernel, two hashes at a time (see --ways) */
 static int g_ways = 1;
 
@@ -311,6 +351,9 @@ static void *worker(void *arg)
 #endif
     }
     uint8_t h[80], target[32], outs[2][32];
+    uint64_t t_hi = 0;
+    korsh_sha256d_ctx_t sha_ctx;
+    korsh_x11_ctx_t x11_ctx;
     unsigned mine = 0;
     uint32_t nonce = (uint32_t)id;
     while (!g_stop) {
@@ -322,30 +365,79 @@ static void *worker(void *arg)
             memcpy(target, g_target, 32);
             mine = atomic_load(&g_job);
             pthread_mutex_unlock(&g_mu);
+            memcpy(&t_hi, target + 24, 8);
+            if (g_algo == KORSH_ALGO_SHA256D) korsh_sha256d_prepare(&sha_ctx, h);
+            else if (g_algo == KORSH_ALGO_X11) korsh_x11_prepare(&x11_ctx, h);
             nonce = (uint32_t)id;
         }
         int done = 0;
-        for (int i = 0; i < BATCH && !done; i += g_ways) {
-            uint32_t nonces[2] = {nonce, nonce + (uint32_t)g_threads};
-            hash_nonces(h, nonces[0], nonces[1], outs);
-            g_hashes[id].n += (uint64_t)g_ways;
-            for (int c = 0; c < g_ways; c++) {
-                if (!le_leq(outs[c], target)) continue;
-                pthread_mutex_lock(&g_mu);
-                if (g_continue) {
-                    if (g_qn < QMAX) g_q[g_qn++] = (share_t){mine, nonces[c]};
-                } else if (g_found_job != mine) {
-                    g_found_job = mine;
-                    g_found_nonce = nonces[c];
+        if (g_algo == KORSH_ALGO_SHA256D) {
+            const int batch = 65536;
+            const uint32_t step = (uint32_t)g_threads;
+            for (int i = 0; i < batch && !done; i++) {
+                korsh_sha256d_nonce(&sha_ctx, nonce, outs[0]);
+                if (__builtin_expect(le_leq_fast(outs[0], target, t_hi), 0)) {
+                    pthread_mutex_lock(&g_mu);
+                    if (g_continue) {
+                        if (g_qn < QMAX) g_q[g_qn++] = (share_t){mine, nonce};
+                    } else if (g_found_job != mine) {
+                        g_found_job = mine;
+                        g_found_nonce = nonce;
+                    }
+                    pthread_mutex_unlock(&g_mu);
+                    if (!g_continue) {
+                        while (!g_stop && atomic_load(&g_job) == mine) usleep(5000);
+                        done = 1;
+                    }
                 }
-                pthread_mutex_unlock(&g_mu);
-                if (!g_continue) {
-                    while (!g_stop && atomic_load(&g_job) == mine) usleep(5000); /* wait for the next job */
-                    done = 1;
-                    break;
-                }
+                nonce += step;
             }
-            nonce += (uint32_t)g_ways * (uint32_t)g_threads;
+            g_hashes[id].n += (uint64_t)batch;
+        } else if (g_algo == KORSH_ALGO_X11) {
+            const int batch = 2048;
+            const uint32_t step = (uint32_t)g_threads;
+            for (int i = 0; i < batch && !done; i++) {
+                korsh_x11_nonce(&x11_ctx, nonce, outs[0]);
+                if (__builtin_expect(le_leq_fast(outs[0], target, t_hi), 0)) {
+                    pthread_mutex_lock(&g_mu);
+                    if (g_continue) {
+                        if (g_qn < QMAX) g_q[g_qn++] = (share_t){mine, nonce};
+                    } else if (g_found_job != mine) {
+                        g_found_job = mine;
+                        g_found_nonce = nonce;
+                    }
+                    pthread_mutex_unlock(&g_mu);
+                    if (!g_continue) {
+                        while (!g_stop && atomic_load(&g_job) == mine) usleep(5000);
+                        done = 1;
+                    }
+                }
+                nonce += step;
+            }
+            g_hashes[id].n += (uint64_t)batch;
+        } else {
+            for (int i = 0; i < BATCH && !done; i += g_ways) {
+                uint32_t nonces[2] = {nonce, nonce + (uint32_t)g_threads};
+                hash_nonces(h, nonces[0], nonces[1], outs);
+                g_hashes[id].n += (uint64_t)g_ways;
+                for (int c = 0; c < g_ways; c++) {
+                    if (!le_leq_fast(outs[c], target, t_hi)) continue;
+                    pthread_mutex_lock(&g_mu);
+                    if (g_continue) {
+                        if (g_qn < QMAX) g_q[g_qn++] = (share_t){mine, nonces[c]};
+                    } else if (g_found_job != mine) {
+                        g_found_job = mine;
+                        g_found_nonce = nonces[c];
+                    }
+                    pthread_mutex_unlock(&g_mu);
+                    if (!g_continue) {
+                        while (!g_stop && atomic_load(&g_job) == mine) usleep(5000); /* wait for the next job */
+                        done = 1;
+                        break;
+                    }
+                }
+                nonce += (uint32_t)g_ways * (uint32_t)g_threads;
+            }
         }
     }
     return NULL;
@@ -733,6 +825,7 @@ static int run_stratum(const char *url, const char *user, const char *pass)
     g_continue = 1;
     unsigned long acc = 0, rej = 0, sub = 0;
     double t0 = now_s(), last_stats = t0;
+    uint64_t prev_hashes = 0;
     uint64_t en2ctr = (uint64_t)time(NULL);
     long next_id = 100;
 
@@ -755,7 +848,7 @@ static int run_stratum(const char *url, const char *user, const char *pass)
         uint8_t share_target[32];
         diff_to_target(diff, share_target);
         sjob_t cur = {0};
-        int ok = send_json(c, json_pack("{s:i,s:s,s:[s]}", "id", 1, "method", "mining.subscribe", "params", "korsh-miner/1.0")) == 0;
+        int ok = send_json(c, json_pack("{s:i,s:s,s:[s]}", "id", 1, "method", "mining.subscribe", "params", "korsh-miner/2.0")) == 0;
         double last_rx = now_s();
         int burst = 0;
 
@@ -848,9 +941,13 @@ static int run_stratum(const char *url, const char *user, const char *pass)
             }
 
             double t = now_s();
-            if (t - last_stats >= STATS_EVERY) {
+            if (t - last_stats >= g_stats_interval) {
+                uint64_t cur_h = total_hashes();
+                double dt = t - last_stats;
+                double khs = dt > 0 ? (double)(cur_h - prev_hashes) / 1000.0 / dt : 0.0;
+                prev_hashes = cur_h;
                 last_stats = t;
-                printf("rate=%.1f kH/s shares: submitted=%lu accepted=%lu rejected=%lu\n", (double)total_hashes() / 1000.0 / (t - t0), sub, acc, rej);
+                printf("rate=%.2f kH/s shares: submitted=%lu accepted=%lu rejected=%lu\n", khs, sub, acc, rej);
                 fflush(stdout);
             }
             if (t - last_rx > 300) { printf("pool silent for 300s, reconnecting\n"); fflush(stdout); break; }
@@ -895,13 +992,32 @@ static void *bench_worker(void *arg)
     pin_thread(id);
     uint8_t h[80], outs[2][32];
     bench_header(h);
+    korsh_sha256d_ctx_t sha_ctx;
+    korsh_x11_ctx_t x11_ctx;
+    if (g_algo == KORSH_ALGO_SHA256D) korsh_sha256d_prepare(&sha_ctx, h);
+    else if (g_algo == KORSH_ALGO_X11) korsh_x11_prepare(&x11_ctx, h);
     uint32_t n = (uint32_t)id;
+    const uint32_t step = (uint32_t)g_threads;
     while (!g_bench_stop) {
-        for (int i = 0; i < 16; i += g_ways) {
-            hash_nonces(h, n, n + (uint32_t)g_threads, outs);
-            n += (uint32_t)g_ways * (uint32_t)g_threads;
+        if (g_algo == KORSH_ALGO_SHA256D) {
+            for (int i = 0; i < 65536; i++) {
+                korsh_sha256d_nonce(&sha_ctx, n, outs[0]);
+                n += step;
+            }
+            g_hashes[id].n += 65536;
+        } else if (g_algo == KORSH_ALGO_X11) {
+            for (int i = 0; i < 2048; i++) {
+                korsh_x11_nonce(&x11_ctx, n, outs[0]);
+                n += step;
+            }
+            g_hashes[id].n += 2048;
+        } else {
+            for (int i = 0; i < 16; i += g_ways) {
+                hash_nonces(h, n, n + step, outs);
+                n += (uint32_t)g_ways * step;
+            }
+            g_hashes[id].n += 16;
         }
-        g_hashes[id].n += 16;
     }
     return NULL;
 }
@@ -922,11 +1038,31 @@ static long meminfo_kb(const char *file, const char *key)
 /* Deterministic digest of the hashes of 64 fixed inputs: identical for every build that agrees with consensus. */
 static void selftest_digest(char hex[65])
 {
-    uint8_t h[80], out[32], all[64 * 32], d[32];
+    uint8_t h[80], out[32], ref[32], all[64 * 32], d[32];
     bench_header(h);
+    korsh_sha256d_ctx_t sha_ctx;
+    korsh_x11_ctx_t x11_ctx;
+    if (g_algo == KORSH_ALGO_SHA256D) korsh_sha256d_prepare(&sha_ctx, h);
+    else if (g_algo == KORSH_ALGO_X11) korsh_x11_prepare(&x11_ctx, h);
     for (uint32_t n = 0; n < 64; n++) {
         put_le32(h + 76, n);
-        yespower_hash((const char *)h, (char *)out);
+        if (g_algo == KORSH_ALGO_SHA256D) {
+            korsh_sha256d_nonce(&sha_ctx, n, out);
+            dsha(h, 80, ref);
+            if (memcmp(out, ref, 32) != 0) {
+                fprintf(stderr, "FATAL: sha256d midstate mismatch at nonce %u\n", n);
+                exit(1);
+            }
+        } else if (g_algo == KORSH_ALGO_X11) {
+            korsh_x11_nonce(&x11_ctx, n, out);
+            korsh_x11_hash80(h, ref);
+            if (memcmp(out, ref, 32) != 0) {
+                fprintf(stderr, "FATAL: x11 midstate mismatch at nonce %u\n", n);
+                exit(1);
+            }
+        } else {
+            yespower_hash((const char *)h, (char *)out);
+        }
         memcpy(all + 32 * n, out, 32);
     }
     SHA256(all, sizeof all, d);
@@ -949,7 +1085,7 @@ static int run_bench(int seconds)
     for (int i = 0; i < g_threads; i++) pthread_join(th[i], NULL);
     double el = now_s() - t0;
     uint64_t total = total_hashes();
-    printf("threads=%d ways=%d seconds=%.1f hashrate=%.1f kH/s (%.2f kH/s per thread)\n", g_threads, g_ways, el, total / 1000.0 / el, total / 1000.0 / el / g_threads);
+    printf("algo=%s threads=%d ways=%d seconds=%.1f hashrate=%.2f kH/s (%.2f kH/s per thread)\n", algo_name(g_algo), g_threads, g_ways, el, total / 1000.0 / el, total / 1000.0 / el / g_threads);
     printf("hugepages: reserved-free before=%ld during=%ld (2 MB pages), transparent huge pages in use by this process=%ld kB\n",
            hp_free0, hp_free1, thp);
     printf("selftest digest: %s\n", digest);
@@ -960,19 +1096,32 @@ static int run_bench(int seconds)
 
 int main(int argc, char **argv)
 {
+#ifdef _WIN32
+    WSADATA wsa;
+    WSAStartup(MAKEWORD(2, 2), &wsa);
+#endif
     const char *addr = NULL, *conf = NULL, *rpc_url = NULL;
-    const char *surl = NULL, *suser = NULL, *spass = "x";
+    const char *surl = NULL, *suser = NULL, *spass = "x", *prio = "normal";
     int bench = 0, selftest = 0, ways_opt = 0;
     g_threads = (int)korsh_ncpu() - 2;
     if (g_threads < 1) g_threads = 1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--threads") && i + 1 < argc) g_threads = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--algo") && i + 1 < argc) {
+            const char *a = argv[++i];
+            if (!strcmp(a, "yespower")) g_algo = KORSH_ALGO_YESPOWER;
+            else if (!strcmp(a, "sha256d") || !strcmp(a, "sha256")) g_algo = KORSH_ALGO_SHA256D;
+            else if (!strcmp(a, "x11")) g_algo = KORSH_ALGO_X11;
+            else { fprintf(stderr, "unknown algo %s (expected yespower|sha256d|x11)\n", a); return 2; }
+        }
+        else if (!strcmp(argv[i], "--stats-interval") && i + 1 < argc) { g_stats_interval = atoi(argv[++i]); if (g_stats_interval < 1) g_stats_interval = 1; }
+        else if (!strcmp(argv[i], "--priority") && i + 1 < argc) prio = argv[++i];
         else if (!strcmp(argv[i], "--conf") && i + 1 < argc) conf = argv[++i];
         else if (!strcmp(argv[i], "--rpc") && i + 1 < argc) rpc_url = argv[++i];
         else if (!strcmp(argv[i], "--stratum") && i + 1 < argc) surl = argv[++i];
         else if (!strcmp(argv[i], "--user") && i + 1 < argc) suser = argv[++i];
         else if (!strcmp(argv[i], "--pass") && i + 1 < argc) spass = argv[++i];
-        else if (!strcmp(argv[i], "--diff1") && i + 1 < argc) g_diff1_bitcoin = !strcmp(argv[++i], "bitcoin");
+        else if (!strcmp(argv[i], "--diff1") && i + 1 < argc) { g_diff1_bitcoin = !strcmp(argv[++i], "bitcoin"); g_diff1_explicit = 1; }
         else if (!strcmp(argv[i], "--bench")) bench = (i + 1 < argc && argv[i + 1][0] != '-') ? atoi(argv[++i]) : 10;
         else if (!strcmp(argv[i], "--selftest")) selftest = 1;
         else if (!strcmp(argv[i], "--ways") && i + 1 < argc) ways_opt = atoi(argv[++i]);
@@ -980,6 +1129,10 @@ int main(int argc, char **argv)
         else if (argv[i][0] != '-') addr = argv[i];
         else { fprintf(stderr, "unknown option %s\n", argv[i]); return 2; }
     }
+    if (!g_diff1_explicit) {
+        g_diff1_bitcoin = (g_algo == KORSH_ALGO_YESPOWER) ? 0 : 1;
+    }
+    apply_process_priority(prio);
     if (selftest) {
         char digest[65];
         selftest_digest(digest);
@@ -1022,7 +1175,7 @@ int main(int argc, char **argv)
         g_hashes = calloc((size_t)g_threads, sizeof(counter_t));
         pthread_t *ths = calloc((size_t)g_threads, sizeof *ths);
         for (int i = 0; i < g_threads; i++) pthread_create(&ths[i], NULL, worker, (void *)(intptr_t)i);
-        printf("korsh-miner: %d threads, %d-way kernel -> %s (stratum, %s difficulty-1)\n", g_threads, g_ways, surl, g_diff1_bitcoin ? "bitcoin" : "scrypt");
+        printf("korsh-miner v2.0: algo=%s threads=%d ways=%d -> %s (stratum, %s difficulty-1)\n", algo_name(g_algo), g_threads, g_ways, surl, g_diff1_bitcoin ? "bitcoin" : "scrypt");
         fflush(stdout);
         int rc = run_stratum(surl, suser, spass);
         g_stop = 1;
@@ -1068,7 +1221,7 @@ int main(int argc, char **argv)
     char err[512];
 
     while (!g_stop) {
-        json_t *params = json_pack("[{s:[s]}]", "rules", "segwit");
+        json_t *params = json_pack("[{s:[s],s:s}]", "rules", "segwit", "algo", algo_name(g_algo));
         json_t *tpl = rpc(c, "getblocktemplate", params, err, sizeof err);
         if (!tpl) {
             printf("template error: %s (retrying)\n", err);
@@ -1131,9 +1284,9 @@ int main(int argc, char **argv)
                 if (bb) json_decref(bb);
                 if (stale) break;
             }
-            if (t - last_stats >= STATS_EVERY) {
+            if (t - last_stats >= g_stats_interval) {
                 last_stats = t;
-                printf("rate=%.1f kH/s blocks=%u\n", (double)total_hashes() / 1000.0 / (t - t0), blocks);
+                printf("rate=%.2f kH/s blocks=%u\n", (double)total_hashes() / 1000.0 / (t - t0), blocks);
                 fflush(stdout);
             }
         }
