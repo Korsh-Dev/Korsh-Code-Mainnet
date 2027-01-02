@@ -184,8 +184,8 @@ unsigned int DarkGravityWaveMultiAlgo(const CBlockIndex* pindexLast, int algo, c
         bnNew /= nTargetTimespan;
     }
 
-    // Korsh v0.1.0 Sovereign L1: MTP-based Multi-Algo Inactivity Time-Decay (anti-hit-and-run & anti-timestamp-spoofing)
-    // Applies equally to YesPower, SHA-256d, and X11 once nNextHeight >= nMultiAlgoMaxConsecutiveHeight (152000 on mainnet).
+    // Korsh v0.1.1 Sovereign L1: MTP-based Multi-Algo Inactivity Time-Decay (anti-hit-and-run & anti-timestamp-spoofing)
+    // Applies equally to YesPower, SHA-256d, and X11 once nNextHeight >= nMultiAlgoMaxConsecutiveHeight (140500 on mainnet).
     const int nNextHeight = pindexLast->nHeight + 1;
     if (nNextHeight >= params.nMultiAlgoMaxConsecutiveHeight &&
         pindexNewest != nullptr &&

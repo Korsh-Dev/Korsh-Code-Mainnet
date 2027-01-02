@@ -963,7 +963,30 @@ static RPCHelpMan getblocktemplate()
     result.pushKV("coinbasevalue", (int64_t)pblock->vtx[0]->GetValueOut());
     result.pushKV("longpollid", active_chain.Tip()->GetBlockHash().GetHex() + ToString(nTransactionsUpdatedLast));
     result.pushKV("target", hashTarget.GetHex());
-    result.pushKV("mintime", (int64_t)pindexPrev->GetMedianTimePast()+1);
+    int64_t nMinTime = static_cast<int64_t>(pindexPrev->GetMedianTimePast()) + 1;
+    int nAlgoConsecutive = 0;
+    int64_t nEscapeValveUntil = 0;
+    const int nNextHeight = pindexPrev->nHeight + 1;
+    if (nNextHeight >= consensusParams.nMultiAlgoMaxConsecutiveHeight &&
+        consensusParams.nMultiAlgoMaxConsecutiveBlocks > 0) {
+        const CBlockIndex* pwalk = pindexPrev;
+        while (pwalk && pwalk->nHeight >= consensusParams.nMultiAlgoForkHeight &&
+               nAlgoConsecutive < consensusParams.nMultiAlgoMaxConsecutiveBlocks) {
+            if (GetAlgo(pwalk->nVersion) != nAlgo) break;
+            ++nAlgoConsecutive;
+            pwalk = pwalk->pprev;
+        }
+        if (nAlgoConsecutive >= consensusParams.nMultiAlgoMaxConsecutiveBlocks) {
+            nEscapeValveUntil = std::max(pindexPrev->GetBlockTime(), pindexPrev->GetMedianTimePast()) +
+                                consensusParams.nMultiAlgoEscapeValveSeconds;
+            nMinTime = std::max(nMinTime, nEscapeValveUntil);
+        }
+    }
+    result.pushKV("mintime", nMinTime);
+    result.pushKV("algo", GetAlgoName(nAlgo));
+    result.pushKV("algo_consecutive_blocks", nAlgoConsecutive);
+    result.pushKV("algo_max_consecutive", consensusParams.nMultiAlgoMaxConsecutiveBlocks);
+    result.pushKV("algo_escape_valve_until", nEscapeValveUntil);
     result.pushKV("mutable", aMutable);
     result.pushKV("noncerange", "00000000ffffffff");
     result.pushKV("sigoplimit", (int64_t)MaxBlockSigOps(fDIP0001Active_context));

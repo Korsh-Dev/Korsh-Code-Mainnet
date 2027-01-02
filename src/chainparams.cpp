@@ -219,7 +219,7 @@ public:
         consensus.nKSHv005ForkHeight = 999999999; // v0.0.5 retarget/sporks intentionally DISABLED on mainnet (never activates)
         consensus.nMultiAlgoForkHeight = 120500; // Multi-Algo PoW (YesPower + SHA-256d + X11) activates ~4 days after height 114696
         consensus.nMultiAlgoInitialBits = {0, 0x1c0fffff, 0x1d00ffff};
-        consensus.nMultiAlgoMaxConsecutiveHeight = 152000; // Korsh v0.1.0 Sovereign L1 Hard Fork (Anti-51% + Time-Decay)
+        consensus.nMultiAlgoMaxConsecutiveHeight = 140500; // Korsh v0.1.1 Sovereign L1 Hard Fork (Anti-51% + Time-Decay, ~3 days from height 136081)
         consensus.nMultiAlgoMaxConsecutiveBlocks = 3;
         consensus.nMultiAlgoEscapeValveSeconds = 900;
         consensus.nMultiAlgoDecayGraceSeconds = 600;

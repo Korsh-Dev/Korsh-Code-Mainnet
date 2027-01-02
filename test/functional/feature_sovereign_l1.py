@@ -159,6 +159,16 @@ def main():
             rpc(datadir, "generatetoaddress", 1, addr, 1000000, "sha256d")
         print("[PILLAR 1] 3 consecutive sha256d blocks ACCEPTED (N=3 limit reached)")
 
+        # Verify getblocktemplate refuses capped algo early (zero wasted pool work) while allowing other algos
+        rc_gbt, err_gbt = rpc_expect_fail(datadir, "getblocktemplate", '{"rules":["segwit"],"algo":"sha256d"}')
+        assert rc_gbt != 0 and "bad-algo-consecutive" in err_gbt, f"Expected bad-algo-consecutive from GBT, got: {err_gbt}"
+        gbt_other = rpc(datadir, "getblocktemplate", '{"rules":["segwit"],"algo":"x11"}')
+        assert gbt_other["algo"] == "x11"
+        assert gbt_other["algo_consecutive_blocks"] == 0
+        assert gbt_other["algo_max_consecutive"] == 3
+        assert gbt_other["algo_escape_valve_until"] == 0
+        print("[PILLAR 1 GBT] Capped algo GBT rejected early (bad-algo-consecutive); cooperating algo (x11) GBT ACCEPTED")
+
         # Attempt 4th consecutive sha256d block only +60s later -> MUST BE REJECTED!
         now_t += 60
         rpc(datadir, "setmocktime", now_t)
@@ -179,6 +189,13 @@ def main():
         # Advance mocktime by +960s (> 900s Escape Valve T=900s for both tip and MTP!)
         now_t += 960
         rpc(datadir, "setmocktime", now_t)
+        gbt_ev = rpc(datadir, "getblocktemplate", '{"rules":["segwit"],"algo":"x11"}')
+        assert gbt_ev["algo"] == "x11"
+        assert gbt_ev["algo_consecutive_blocks"] == 3
+        assert gbt_ev["algo_max_consecutive"] == 3
+        assert gbt_ev["algo_escape_valve_until"] > 0
+        assert gbt_ev["mintime"] >= gbt_ev["algo_escape_valve_until"]
+        print(f"[PILLAR 1 GBT] Escape Valve active GBT verified (mintime={gbt_ev['mintime']}, escape_valve_until={gbt_ev['algo_escape_valve_until']})")
         rpc(datadir, "generatetoaddress", 1, addr, 1000000, "x11")
         print("[PILLAR 1] Chain-Halt Escape Valve (T=900s) -> 4th x11 emergency block ACCEPTED!")
 

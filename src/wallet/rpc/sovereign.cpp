@@ -23,7 +23,9 @@
 #include <vector>
 
 #ifndef WIN32
+#include <fcntl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 namespace wallet {
@@ -73,20 +75,47 @@ UniValue LoadPQKeystore(const fs::path& path)
 void SavePQKeystore(const fs::path& path, const UniValue& root)
 {
     const fs::path tmp = fs::PathFromString(fs::PathToString(path) + ".tmp");
+    std::string serialized = root.write(2) + "\n";
+#ifndef WIN32
+    {
+        const int fd = ::open(fs::PathToString(tmp).c_str(), O_WRONLY | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR);
+        if (fd < 0) {
+            memory_cleanse(serialized.data(), serialized.size());
+            throw JSONRPCError(RPC_WALLET_ERROR, "Failed to open PQ keystore for writing");
+        }
+        size_t written = 0;
+        while (written < serialized.size()) {
+            const ssize_t n = ::write(fd, serialized.data() + written, serialized.size() - written);
+            if (n <= 0) {
+                ::close(fd);
+                memory_cleanse(serialized.data(), serialized.size());
+                throw JSONRPCError(RPC_WALLET_ERROR, "Failed to flush PQ keystore to disk");
+            }
+            written += static_cast<size_t>(n);
+        }
+        if (::fsync(fd) != 0) {
+            ::close(fd);
+            memory_cleanse(serialized.data(), serialized.size());
+            throw JSONRPCError(RPC_WALLET_ERROR, "Failed to fsync PQ keystore to disk");
+        }
+        ::close(fd);
+    }
+#else
     {
         std::ofstream ofs(tmp, std::ios::out | std::ios::trunc);
         if (!ofs.is_open()) {
+            memory_cleanse(serialized.data(), serialized.size());
             throw JSONRPCError(RPC_WALLET_ERROR, "Failed to open PQ keystore for writing");
         }
-        ofs << root.write(2) << "\n";
+        ofs << serialized;
         ofs.flush();
         if (!ofs.good()) {
+            memory_cleanse(serialized.data(), serialized.size());
             throw JSONRPCError(RPC_WALLET_ERROR, "Failed to flush PQ keystore to disk");
         }
     }
-#ifndef WIN32
-    chmod(fs::PathToString(tmp).c_str(), S_IRUSR | S_IWUSR);
 #endif
+    memory_cleanse(serialized.data(), serialized.size());
     std::error_code ec;
     fs::rename(tmp, path, ec);
     if (ec) {
@@ -235,16 +264,24 @@ RPCHelpMan getnewpqkey()
             const fs::path ks_path = GetPQKeystorePath(*pwallet);
             UniValue ks = LoadPQKeystore(ks_path);
 
+            std::string seckey_hex = HexStr(kp.seckey);
             UniValue rec(UniValue::VOBJ);
             rec.pushKV("algorithm", korsh::pq::MLDSA65_ALGORITHM_NAME);
             rec.pushKV("label", label);
             rec.pushKV("created_at", GetTime());
             rec.pushKV("commitment_sha256", commitment.GetHex());
             rec.pushKV("pubkey_hex", HexStr(kp.pubkey));
-            rec.pushKV("seckey_hex", HexStr(kp.seckey));
+            rec.pushKV("seckey_hex", seckey_hex);
             ks.pushKV(pq_id, rec);
 
-            SavePQKeystore(ks_path, ks);
+            try {
+                SavePQKeystore(ks_path, ks);
+            } catch (...) {
+                memory_cleanse(seckey_hex.data(), seckey_hex.size());
+                memory_cleanse(kp.seckey.data(), kp.seckey.size());
+                throw;
+            }
+            memory_cleanse(seckey_hex.data(), seckey_hex.size());
             memory_cleanse(kp.seckey.data(), kp.seckey.size());
 
             UniValue res(UniValue::VOBJ);
@@ -337,7 +374,9 @@ RPCHelpMan signpqmessage()
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "PQ key id not found in wallet");
             }
             const UniValue& rec = ks[pq_id];
-            std::vector<uint8_t> seckey = ParseHex(rec["seckey_hex"].get_str());
+            std::string seckey_hex = rec["seckey_hex"].get_str();
+            std::vector<uint8_t> seckey = ParseHex(seckey_hex);
+            memory_cleanse(seckey_hex.data(), seckey_hex.size());
             const std::string pubkey_hex = rec["pubkey_hex"].get_str();
             const std::vector<uint8_t> msg(msg_str.begin(), msg_str.end());
 
